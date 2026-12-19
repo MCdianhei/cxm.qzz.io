@@ -1,0 +1,14 @@
+.env
+.env.*
+*.db
+*.db-*
+*.sqlite*
+data/
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.log
+config/
+device-*.json
+.DS_Store

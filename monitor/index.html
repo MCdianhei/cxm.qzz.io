@@ -1,0 +1,1181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>控制台</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/vendor/leaflet.css">
+  <style>
+    :root { --bg:#f5f6f8; --card:#fff; --ink:#2b3440; --muted:#8a94a3; --line:#e9ecf0; --accent:#4f7cac; --ok:#2eb67d; --warn:#e57373; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif; line-height:1.6; }
+    a { color:var(--accent); }
+    .wrap { max-width:720px; margin:0 auto; padding:20px 14px 48px; }
+    header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+    header h1 { font-size:18px; margin:0; font-weight:600; }
+    .token-box { background:var(--card); border-radius:16px; padding:22px; box-shadow:0 3px 10px rgba(0,0,0,.05); margin-top:40px; }
+    .token-box h2 { margin:0 0 6px; font-size:17px; }
+    .token-box p { margin:0 0 14px; color:var(--muted); font-size:13px; }
+    input, textarea, button { font:inherit; }
+    input[type=password], input[type=text], textarea { width:100%; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fff; color:var(--ink); outline:none; }
+    input:focus, textarea:focus { border-color:var(--accent); }
+    textarea { resize:vertical; min-height:74px; }
+    button { border:0; border-radius:10px; padding:10px 14px; background:var(--accent); color:#fff; cursor:pointer; font-weight:500; }
+    button:disabled { opacity:.55; cursor:default; }
+    button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); padding:6px 10px; font-size:13px; }
+    button.soft { background:#eef3f8; color:var(--accent); }
+    button.block { width:100%; }
+    .chips { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:6px; }
+    .chip { background:#fff; border:1px solid var(--line); border-radius:999px; padding:7px 14px; display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; }
+    .chip.active { border-color:var(--accent); box-shadow:0 0 0 2px rgba(79,124,172,.12); }
+    .dot { width:8px; height:8px; border-radius:50%; background:#b8c0cc; display:inline-block; }
+    .dot.on { background:var(--ok); }
+    .meta { color:var(--muted); font-size:12px; margin:4px 0 12px; }
+    .card { background:var(--card); border-radius:16px; padding:15px 16px; margin:10px 0; box-shadow:0 3px 10px rgba(0,0,0,.04); }
+    .card h3 { font-size:15px; margin:0 0 8px; font-weight:600; }
+    .kv { display:flex; gap:8px; padding:3px 0; font-size:14px; }
+    .kv .k { width:76px; flex:0 0 76px; color:var(--muted); font-size:13px; }
+    .kv .v { flex:1; word-break:break-word; font-weight:500; }
+    .kv .v.ok { color:var(--ok); }
+    .kv .v.warn { color:var(--warn); }
+    .shot { width:100%; border-radius:12px; background:#f0f2f5; display:block; min-height:120px; object-fit:contain; }
+    .shot-empty { height:140px; border-radius:12px; background:#f0f2f5; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:13px; text-align:center; padding:12px; }
+    .row { display:flex; gap:10px; align-items:center; margin-top:10px; }
+    .row > * { flex:1; }
+    .msg { color:var(--warn); font-size:13px; margin-top:8px; }
+    .usage { list-style:none; margin:0; padding:0; }
+    .usage li { display:flex; justify-content:space-between; gap:10px; padding:4px 0; font-size:13.5px; }
+    .usage .t { color:var(--muted); font-size:12px; flex:0 0 auto; }
+    .usage .a { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .error { color:var(--warn); font-size:14px; margin-top:10px; }
+    .spinner { display:inline-block; width:14px; height:14px; border:2px solid rgba(255,255,255,.5); border-top-color:#fff; border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; margin-right:6px; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .history-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+    .history-head h3 { margin:0; }
+    .range { display:flex; gap:4px; }
+    .range-btn { border:1px solid var(--line); background:#fff; color:var(--muted); border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer; }
+    .range-btn.active { color:var(--accent); border-color:#cbdbe8; background:#f2f7fb; font-weight:500; }
+    .history-map { height:200px; border-radius:12px; background:#eef1f4; overflow:hidden; margin:4px 0 8px; z-index:0; }
+    .history-meta { color:var(--muted); font-size:12px; margin-bottom:4px; }
+    .manage-section { margin-top:8px; }
+    .manage-section h4 { font-size:13px; margin:0 0 5px; color:#4a525d; }
+    .manage-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+    .manage-item { background:#f7f8fa; border:1px solid #eef0f3; border-radius:10px; padding:7px 10px; }
+    .manage-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:2px; }
+    .manage-who { font-size:12px; font-weight:600; color:#2b3440; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .manage-time { font-size:10.5px; color:#b0b6be; flex:0 0 auto; display:flex; align-items:center; gap:6px; }
+    .manage-text { font-size:12.5px; color:#4a525d; white-space:pre-wrap; word-break:break-word; line-height:1.55; }
+    .manage-empty { color:var(--muted); font-size:12.5px; padding:4px 0; }
+    .del-btn { border:1px solid #f0d3d3; background:#fff; color:#d9534f; border-radius:8px; padding:2px 8px; font-size:11px; cursor:pointer; }
+    .del-btn:disabled { opacity:.5; cursor:default; }
+    .card-editor { border-top:1px solid var(--line); margin-top:10px; padding-top:10px; display:flex; flex-direction:column; gap:8px; }
+    .card-editor label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--muted); }
+    .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .m-input, .m-textarea {
+      width:100%; border:1px solid var(--line); border-radius:9px; padding:7px 9px;
+      font:inherit; font-size:13px; color:var(--ink); background:#fff; outline:none;
+    }
+    .m-input:focus, .m-textarea:focus { border-color:#b7cde0; }
+    .m-textarea { min-height:62px; resize:vertical; line-height:1.5; }
+    .check-line { flex-direction:row !important; align-items:center; gap:6px !important; font-size:12px; color:var(--muted); }
+    .reply-editor { display:flex; gap:6px; align-items:flex-start; margin-top:6px; }
+    .reply-editor .m-textarea { flex:1; min-height:38px; padding:6px 8px; font-size:12px; }
+    .reply-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:5px; flex-wrap:wrap; }
+    .reply-btn { border:0; border-radius:8px; background:var(--accent); color:#fff; padding:6px 10px; font-size:12px; cursor:pointer; white-space:nowrap; }
+    .reply-btn:disabled { opacity:.55; cursor:default; }
+    .manage-reply { margin-top:5px; padding:5px 8px; background:#eef3f8; border-radius:8px; font-size:12px; color:#3b556f; white-space:pre-wrap; word-break:break-word; }
+    .card-item { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#f7f8fa; border:1px solid #eef0f3; border-radius:10px; padding:7px 10px; }
+    .card-item .meta-line { font-size:11px; color:var(--muted); margin-top:1px; }
+    .card-item .ops { display:flex; gap:5px; flex:0 0 auto; }
+    .card-item .ops button { border:1px solid var(--line); background:#fff; color:var(--muted); border-radius:8px; padding:3px 8px; font-size:11px; cursor:pointer; }
+    .card-item .ops .del-btn { border-color:#f0d3d3; color:#d9534f; }
+    .battery-chart { background:#f7f8fa; border:1px solid #eef0f3; border-radius:12px; padding:8px 8px 4px; }
+    .battery-chart svg { display:block; width:100%; height:auto; }
+    .photo-item { display:flex; align-items:center; gap:9px; background:#f7f8fa; border:1px solid #eef0f3; border-radius:10px; padding:7px 9px; }
+    .photo-item img { width:54px; height:54px; object-fit:cover; border-radius:8px; background:#e9eef3; flex:0 0 54px; }
+    .photo-item .meta { flex:1; min-width:0; }
+    .photo-item .meta .t { font-size:12.5px; font-weight:600; color:#2b3440; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .photo-item .meta .d { font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .photo-item .ops { display:flex; gap:5px; flex:0 0 auto; }
+    .photo-item .ops button { border:1px solid var(--line); background:#fff; color:var(--muted); border-radius:8px; padding:3px 8px; font-size:11px; cursor:pointer; }
+    .photo-item .ops .del-btn { border-color:#f0d3d3; color:#d9534f; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>控制台</h1>
+      <div id="headActions" hidden><button class="ghost" id="logoutBtn">退出</button></div>
+    </header>
+
+    <div id="loginView" class="token-box" hidden>
+      <h2>请输入访问密码</h2>
+      <p>这是私密页面，请输入访问密码。</p>
+      <input id="tokenInput" type="password" autocomplete="current-password" placeholder="访问密码">
+      <div class="row"><button id="loginBtn">进入</button></div>
+      <div id="loginError" class="error" hidden></div>
+    </div>
+
+    <div id="appView" hidden>
+      <div id="chips" class="chips"></div>
+      <div id="meta" class="meta"></div>
+      <div id="content"></div>
+      <div class="card" id="historyCard">
+        <div class="history-head">
+          <h3>历史轨迹</h3>
+          <div class="range" id="historyRange">
+            <button class="range-btn active" data-hours="24" type="button">24小时</button>
+            <button class="range-btn" data-hours="72" type="button">3天</button>
+            <button class="range-btn" data-hours="168" type="button">7天</button>
+          </div>
+        </div>
+        <div id="historyMap" class="history-map"></div>
+        <div id="historyMeta" class="history-meta">—</div>
+        <ul id="historyList" class="usage"></ul>
+      </div>
+      <div class="card" id="batteryCard">
+        <div class="history-head">
+          <h3>电量统计</h3>
+          <div class="range" id="batteryRange">
+            <button class="range-btn active" data-hours="24" type="button">24小时</button>
+            <button class="range-btn" data-hours="72" type="button">3天</button>
+            <button class="range-btn" data-hours="168" type="button">7天</button>
+          </div>
+        </div>
+        <div id="batteryMeta" class="history-meta">—</div>
+        <div class="battery-chart"><svg id="batteryChart" viewBox="0 0 640 200" role="img" aria-label="电量折线图"></svg></div>
+      </div>
+      <div class="card" id="manageCard">
+        <div class="history-head">
+          <h3>留言与提问</h3>
+          <div class="range"><button class="range-btn" id="manageRefresh" type="button">刷新</button></div>
+        </div>
+        <div id="manageNotice" class="history-meta"></div>
+        <div id="manageBody"></div>
+      </div>
+      <div class="card" id="cardsCard">
+        <div class="history-head">
+          <h3>卡片管理</h3>
+          <div class="range">
+            <button class="range-btn" id="cardAddBtn" type="button">新增卡片</button>
+            <button class="range-btn" id="cardsRefresh" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="cardsNotice" class="history-meta"></div>
+        <div id="cardEditor" class="card-editor" hidden>
+          <div class="form-grid">
+            <label>标签名（导航显示）<input id="cardTitle" class="m-input" maxlength="30"></label>
+            <label>类型<select id="cardType" class="m-input">
+              <option value="intro">介绍</option>
+              <option value="status">此刻（实时状态+地图）</option>
+              <option value="profile">个人资料（条目+图片）</option>
+              <option value="ask">匿名提问</option>
+              <option value="guestbook">留言板</option>
+              <option value="qa">公开问答</option>
+              <option value="posts">文章列表</option>
+              <option value="gallery">照片墙</option>
+              <option value="text">纯文本</option>
+            </select></label>
+            <label>顶部小字<input id="cardEyebrow" class="m-input" maxlength="40"></label>
+            <label>排序<input id="cardSort" class="m-input" type="number" value="0"></label>
+          </div>
+          <label>大标题<input id="cardHeading" class="m-input" maxlength="120"></label>
+          <label>正文<textarea id="cardBody" class="m-textarea" maxlength="3000"></textarea></label>
+          <div id="cardExtra"></div>
+          <label class="check-line"><input type="checkbox" id="cardVisible" checked> 在首页显示</label>
+          <div class="row">
+            <button id="cardSaveBtn" type="button">保存卡片</button>
+            <button class="ghost" id="cardCancelBtn" type="button">取消</button>
+          </div>
+          <div id="cardEditTip" class="msg" hidden></div>
+        </div>
+        <div id="cardsList"></div>
+      </div>
+      <div class="card" id="postsCard">
+        <div class="history-head">
+          <h3>文章管理</h3>
+          <div class="range">
+            <button class="range-btn" id="postAddBtn" type="button">写文章</button>
+            <button class="range-btn" id="postsRefresh" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="postsNotice" class="history-meta"></div>
+        <div id="postEditor" class="card-editor" hidden>
+          <label>标题<input id="postTitle" class="m-input" maxlength="120"></label>
+          <div class="form-grid">
+            <label>链接标识 slug（可选，留空自动生成）<input id="postSlug" class="m-input" maxlength="80"></label>
+            <label>摘要（可选）<input id="postSummary" class="m-input" maxlength="300"></label>
+          </div>
+          <label>正文（支持简单 Markdown：# 标题、**粗体**、- 列表、```代码```、[链接](url)）<textarea id="postContent" class="m-textarea" style="min-height:200px"></textarea></label>
+          <label class="check-line"><input type="checkbox" id="postPublished" checked> 公开发布</label>
+          <div class="row">
+            <button id="postSaveBtn" type="button">保存文章</button>
+            <button class="ghost" id="postCancelBtn" type="button">取消</button>
+          </div>
+          <div id="postEditTip" class="msg" hidden></div>
+        </div>
+        <div id="postsList"></div>
+      </div>
+      <div class="card" id="photosCard">
+        <div class="history-head">
+          <h3>照片墙</h3>
+          <div class="range"><button class="range-btn" id="photosRefresh" type="button">刷新</button></div>
+        </div>
+        <div class="card-editor">
+          <div class="form-grid">
+            <label>标题<input id="photoTitle" class="m-input" maxlength="80"></label>
+            <label>描述<input id="photoDesc" class="m-input" maxlength="300"></label>
+          </div>
+          <label>选择图片（会自动压缩到最长边 1600px）<input id="photoFile" type="file" accept="image/*" class="m-input"></label>
+          <div class="row"><button id="photoUploadBtn" type="button">上传照片</button></div>
+          <div id="photoTip" class="msg" hidden></div>
+        </div>
+        <div id="photosAdminList" class="manage-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/vendor/leaflet.js"></script>
+  <script>
+  (function () {
+    const API = 'https://api.cxm.qzz.io';
+    const TOKEN_KEY = 'hm_console_session';
+    let token = localStorage.getItem(TOKEN_KEY) || '';
+    let devices = [];
+    let selectedId = null;
+    let detail = null;
+    let usage = [];
+    let shotUrl = null;
+    let shotId = null;
+    let shotMsg = null;
+    let shotBusy = false;
+    let refreshing = false;
+    let timer = null;
+    let lastRefresh = 0;
+    let notifyTitle = '消息';
+    let notifyBody = '';
+    let historyMap = null, historyLayer = null, historyDevice = null, historyHours = 24, historyLoading = false, historyLast = 0;
+    let batteryDevice = null, batteryHours = 24, batteryLoading = false, batteryLast = 0;
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    function outOfChina(lon, lat) { return lon < 72.004 || lon > 137.8347 || lat < 0.8293 || lat > 55.8271; }
+    function transformLat(x, y) {
+      let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+      ret += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+      ret += (20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin(y / 3.0 * Math.PI)) * 2.0 / 3.0;
+      ret += (160.0 * Math.sin(y / 12.0 * Math.PI) + 320 * Math.sin(y * Math.PI / 30.0)) * 2.0 / 3.0;
+      return ret;
+    }
+    function transformLon(x, y) {
+      let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+      ret += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+      ret += (20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin(x / 3.0 * Math.PI)) * 2.0 / 3.0;
+      ret += (150.0 * Math.sin(x / 12.0 * Math.PI) + 300.0 * Math.sin(x / 30.0 * Math.PI)) * 2.0 / 3.0;
+      return ret;
+    }
+    function wgs84ToGcj02(lon, lat) {
+      if (outOfChina(lon, lat)) return [lon, lat];
+      const a = 6378245.0, ee = 0.00669342162296594323;
+      let dLat = transformLat(lon - 105.0, lat - 35.0);
+      let dLon = transformLon(lon - 105.0, lat - 35.0);
+      const radLat = lat / 180.0 * Math.PI;
+      let magic = Math.sin(radLat);
+      magic = 1 - ee * magic * magic;
+      const sqrtMagic = Math.sqrt(magic);
+      dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sqrtMagic) * Math.PI);
+      dLon = (dLon * 180.0) / (a / sqrtMagic * Math.cos(radLat) * Math.PI);
+      return [lon + dLon, lat + dLat];
+    }
+
+    function ensureHistoryMap() {
+      if (historyMap || typeof L === 'undefined') return;
+      historyMap = L.map('historyMap', { zoomControl: true, scrollWheelZoom: false });
+      historyMap.setView([32.9, 107.0], 9);
+      L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
+        subdomains: ['1', '2', '3', '4'], maxZoom: 18, attribution: '&copy; 高德地图'
+      }).addTo(historyMap);
+      historyLayer = L.layerGroup().addTo(historyMap);
+    }
+
+    function clearHistoryView() {
+      if (historyLayer) historyLayer.clearLayers();
+      const meta = $('historyMeta'); if (meta) meta.textContent = '—';
+      const list = $('historyList'); if (list) list.innerHTML = '';
+    }
+
+    async function loadHistory(force) {
+      if (selectedId == null) return;
+      const id = selectedId;
+      if (!force && historyDevice === id && Date.now() - historyLast < 25000) return;
+      if (historyLoading) return;
+      historyLoading = true;
+      try {
+        const data = await api('/api/v1/admin/devices/' + id + '/locations?hours=' + historyHours + '&limit=2000');
+        if (id !== selectedId) return;
+        const rows = Array.isArray(data.locations) ? data.locations : [];
+        ensureHistoryMap();
+        if (historyMap) {
+          historyMap.invalidateSize();
+          historyLayer.clearLayers();
+          const pts = rows.map(r => {
+            const gcj = wgs84ToGcj02(Number(r.lon), Number(r.lat));
+            return [gcj[1], gcj[0]];
+          });
+          if (pts.length) {
+            if (pts.length > 1) L.polyline(pts, { color: '#4f7cac', weight: 3, opacity: 0.78 }).addTo(historyLayer);
+            L.circleMarker(pts[0], { radius: 4, color: '#fff', weight: 2, fillColor: '#8a94a3', fillOpacity: 1 }).addTo(historyLayer);
+            L.circleMarker(pts[pts.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#2eb67d', fillOpacity: 1 }).addTo(historyLayer);
+            historyMap.fitBounds(L.latLngBounds(pts), { padding: [16, 16], maxZoom: 15 });
+          }
+        }
+        $('historyMeta').textContent = rows.length
+          ? ('最近 ' + historyHours + ' 小时 · ' + rows.length + ' 个点（绿点为最新）')
+          : '这段时间没有轨迹';
+        $('historyList').innerHTML = rows.slice(-8).reverse().map(r =>
+          '<li><span class="a">' + Number(r.lat).toFixed(4) + ', ' + Number(r.lon).toFixed(4) + '</span><span class="t">' + fmtTs(r.ts) + '</span></li>'
+        ).join('');
+        historyDevice = id;
+        historyLast = Date.now();
+      } catch (e) {
+        const meta = $('historyMeta'); if (meta) meta.textContent = '轨迹加载失败';
+      } finally {
+        historyLoading = false;
+      }
+    }
+    const fmtTs = (ts) => {
+      if (!ts) return '—';
+      const d = new Date(Number(ts) * 1000);
+      const now = new Date();
+      const p = (n) => String(n).padStart(2, '0');
+      const hm = p(d.getHours()) + ':' + p(d.getMinutes());
+      if (d.toDateString() === now.toDateString()) return '今天 ' + hm;
+      return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + hm;
+    };
+
+    async function api(path, opts = {}) {
+      const headers = { 'Authorization': 'Bearer ' + token };
+      if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+      let resp;
+      try {
+        resp = await fetch(API + path, { method: opts.method || 'GET', headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
+      } catch (e) {
+        throw new Error('网络不可用，请稍后重试');
+      }
+      const text = await resp.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (_) {}
+      if (resp.status === 401) { logout('登录已失效，请重新输入密码'); throw new Error('未授权'); }
+      if (!resp.ok) {
+        const msg = data && data.detail ? String(data.detail) : ('请求失败（' + resp.status + '）');
+        throw new Error(msg);
+      }
+      return data || {};
+    }
+
+    function showLogin(msg) {
+      $('loginView').hidden = false;
+      $('appView').hidden = true;
+      $('headActions').hidden = true;
+      if (msg) { $('loginError').textContent = msg; $('loginError').hidden = false; }
+      $('tokenInput').focus();
+    }
+
+    function logout(msg) {
+      if (token) {
+        fetch(API + '/api/v1/auth/logout', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + token }
+        }).catch(function () {});
+      }
+      token = '';
+      localStorage.removeItem(TOKEN_KEY);
+      clearInterval(timer); timer = null;
+      devices = []; selectedId = null; detail = null; usage = [];
+      if (shotUrl) { URL.revokeObjectURL(shotUrl); shotUrl = null; }
+      shotId = null; shotMsg = null;
+      historyDevice = null; clearHistoryView();
+      batteryDevice = null; clearBatteryView();
+      const mb = $('manageBody'); if (mb) mb.innerHTML = '';
+      const mn = $('manageNotice'); if (mn) mn.textContent = '';
+      const cl = $('cardsList'); if (cl) cl.innerHTML = '';
+      const cn = $('cardsNotice'); if (cn) cn.textContent = '';
+      closeCardEditor();
+      closePostEditor();
+      const pl = $('postsList'); if (pl) pl.innerHTML = '';
+      const phl = $('photosAdminList'); if (phl) phl.innerHTML = '';
+      showLogin(msg || '');
+    }
+
+    async function login() {
+      const val = $('tokenInput').value;
+      if (!val) { $('loginError').textContent = '请输入访问密码'; $('loginError').hidden = false; return; }
+      const btn = $('loginBtn');
+      btn.disabled = true; btn.textContent = '验证中…';
+      try {
+        const resp = await fetch(API + '/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: val })
+        });
+        const text = await resp.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (_) {}
+        if (!resp.ok) {
+          throw new Error((data && data.detail) || ('登录失败（' + resp.status + '）'));
+        }
+        token = data.token;
+        localStorage.setItem(TOKEN_KEY, token);
+        $('tokenInput').value = '';
+        $('loginError').hidden = true;
+        $('loginView').hidden = true;
+        $('appView').hidden = false;
+        $('headActions').hidden = false;
+        await boot();
+      } catch (e) {
+        token = '';
+        $('loginError').textContent = (e && e.message) || '登录失败';
+        $('loginError').hidden = false;
+      } finally {
+        btn.disabled = false; btn.textContent = '进入';
+      }
+    }
+
+    async function loadDevices() {
+      const data = await api('/api/v1/admin/devices');
+      devices = Array.isArray(data.devices) ? data.devices : [];
+      if (selectedId == null || !devices.some(d => d.id === selectedId)) {
+        selectedId = devices.length ? devices[0].id : null;
+        detail = null; usage = []; shotId = null; shotMsg = null;
+        if (shotUrl) { URL.revokeObjectURL(shotUrl); shotUrl = null; }
+      }
+    }
+
+    async function loadShot(id) {
+      try {
+        const resp = await fetch(API + '/api/v1/admin/screenshots/' + id + '/file', { headers: { 'Authorization': 'Bearer ' + token } });
+        if (resp.status === 401) { logout('登录已失效，请重新输入密码'); return; }
+        if (!resp.ok) return;
+        const blob = await resp.blob();
+        if (shotUrl) URL.revokeObjectURL(shotUrl);
+        shotUrl = URL.createObjectURL(blob);
+        shotId = id;
+        render();
+      } catch (_) {}
+    }
+
+    async function loadDetail() {
+      if (selectedId == null) { detail = null; render(); return; }
+      const id = selectedId;
+      const [d, u] = await Promise.all([
+        api('/api/v1/admin/devices/' + id),
+        api('/api/v1/admin/devices/' + id + '/usage?limit=12').catch(() => ({ usage: [] }))
+      ]);
+      if (id !== selectedId) return;
+      detail = d;
+      usage = Array.isArray(u.usage) ? u.usage.slice().reverse() : [];
+      const shot = d.latest_screenshot;
+      if (shot && shot.id && shot.id !== shotId) loadShot(shot.id);
+      render();
+    }
+
+    async function refresh(quiet) {
+      if (refreshing || shotBusy) return;
+      refreshing = true;
+      try {
+        await loadDevices();
+        await loadDetail();
+        lastRefresh = Date.now();
+        render();
+        loadHistory(false).catch(() => {});
+        loadBattery(false).catch(() => {});
+      } catch (e) {
+        if (!quiet && e.message !== '未授权') { $('meta').textContent = e.message; }
+      } finally { refreshing = false; }
+    }
+
+    async function boot() {
+      await refresh(true);
+      loadManage().catch(() => {});
+      loadCards().catch(() => {});
+      loadPostsAdmin().catch(() => {});
+      loadPhotosAdmin().catch(() => {});
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => { if (!shotBusy && document.visibilityState === 'visible') refresh(true); }, 5000);
+    }
+
+    async function requestScreenshot() {
+      if (shotBusy || selectedId == null) return;
+      shotBusy = true; shotMsg = '正在请求截图…'; render();
+      try {
+        const res = await api('/api/v1/admin/devices/' + selectedId + '/screenshot', { method: 'POST', body: {} });
+        const rid = res.request_id;
+        let finalStatus = null;
+        for (let i = 0; i < 20; i++) {
+          await new Promise(r => setTimeout(r, 1000));
+          const st = await api('/api/v1/admin/screenshot-requests/' + rid);
+          if (st.status === 'done' || st.status === 'failed') { finalStatus = st; break; }
+        }
+        if (!finalStatus) { shotMsg = '等待超时，请确认对方在线并已开启共享'; }
+        else if (finalStatus.status !== 'done') { shotMsg = '截图失败：' + (finalStatus.error || '未知错误'); }
+        else {
+          const shot = finalStatus.screenshot;
+          if (shot && shot.id) await loadShot(shot.id);
+          shotMsg = null;
+          await refresh(true);
+        }
+      } catch (e) {
+        shotMsg = '截图失败：' + (e.message || '未知错误');
+      } finally {
+        shotBusy = false; render();
+      }
+    }
+
+    async function sendNotify() {
+      if (selectedId == null) return;
+      const title = notifyTitle.trim() || '消息';
+      const body = notifyBody.trim();
+      const tip = $('notifyTip');
+      if (!body) { tip.textContent = '请先输入通知内容'; tip.hidden = false; return; }
+      const btn = $('notifyBtn');
+      btn.disabled = true; btn.textContent = '发送中…';
+      try {
+        const res = await api('/api/v1/admin/devices/' + selectedId + '/notify', { method: 'POST', body: { title, body } });
+        notifyBody = '';
+        tip.textContent = res.delivered ? '已送达' : '已保存，但对方设备当前不在线';
+        tip.style.color = res.delivered ? 'var(--ok)' : 'var(--warn)';
+        tip.hidden = false;
+      } catch (e) {
+        tip.textContent = '发送失败：' + (e.message || '未知错误');
+        tip.style.color = 'var(--warn)';
+        tip.hidden = false;
+      } finally {
+        btn.disabled = false; btn.textContent = '发送到这台设备';
+      }
+    }
+
+    function usageLabel(u) {
+      const pkg = u.package || '';
+      const name = u.app_name || '';
+      if (pkg === '__hidden__') return '已隐藏';
+      return (name && name !== pkg) ? name : (pkg || '未知应用');
+    }
+
+    async function adminFetch(path, opts = {}) {
+      const headers = { 'Authorization': 'Bearer ' + token };
+      if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+      let resp;
+      try {
+        resp = await fetch(API + path, {
+          method: opts.method || 'GET',
+          headers,
+          body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+        });
+      } catch (e) {
+        return { ok: false, status: 0, data: null };
+      }
+      const text = await resp.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (_) {}
+      return { ok: resp.ok, status: resp.status, data };
+    }
+
+    async function loadManage() {
+      const notice = $('manageNotice');
+      const body = $('manageBody');
+      if (!body || !notice) return;
+      notice.textContent = '加载中…';
+      const [mq, mm] = await Promise.all([
+        adminFetch('/api/v1/admin/questions?limit=100'),
+        adminFetch('/api/v1/admin/messages?limit=100')
+      ]);
+      if (mq.status === 401 || mm.status === 401) {
+        notice.textContent = '登录已过期，请重新登录';
+        body.innerHTML = '';
+        return;
+      }
+      if (!mq.ok || !mm.ok) {
+        notice.textContent = '管理数据加载失败';
+        body.innerHTML = '';
+        return;
+      }
+      const questions = Array.isArray(mq.data && mq.data.questions) ? mq.data.questions : [];
+      const messages = Array.isArray(mm.data && mm.data.messages) ? mm.data.messages : [];
+      notice.textContent = '匿名提问 ' + questions.length + ' 条 · 留言 ' + messages.length + ' 条';
+      let html = '<div class="manage-section"><h4>匿名提问</h4>';
+      if (!questions.length) {
+        html += '<div class="manage-empty">暂无提问</div>';
+      } else {
+        html += '<ul class="manage-list">' + questions.map(q =>
+          '<li class="manage-item"><div class="manage-top"><span class="manage-who">匿名</span>' +
+          '<span class="manage-time">' + fmtTs(q.created_at) +
+          ' <button type="button" class="del-btn" data-kind="questions" data-id="' + q.id + '">删除</button></span></div>' +
+          '<div class="manage-text">' + esc(q.content) + '</div>' +
+          '<div class="reply-editor"><textarea class="m-textarea" data-answer-for="' + q.id + '" placeholder="写下回答…">' + esc(q.answer || '') + '</textarea></div>' +
+          '<div class="reply-foot"><label class="check-line"><input type="checkbox" data-public-for="' + q.id + '"' + (q.is_public ? ' checked' : '') + '> 公开到「问答」卡片</label>' +
+          '<button type="button" class="reply-btn" data-kind="questions" data-id="' + q.id + '">保存回答</button></div></li>'
+        ).join('') + '</ul>';
+      }
+      html += '</div><div class="manage-section"><h4>留言</h4>';
+      if (!messages.length) {
+        html += '<div class="manage-empty">暂无留言</div>';
+      } else {
+        html += '<ul class="manage-list">' + messages.map(m =>
+          '<li class="manage-item"><div class="manage-top"><span class="manage-who">' + esc(m.name || '匿名') + '</span>' +
+          '<span class="manage-time">' + fmtTs(m.created_at) +
+          ' <button type="button" class="del-btn" data-kind="messages" data-id="' + m.id + '">删除</button></span></div>' +
+          '<div class="manage-text">' + esc(m.content) + '</div>' +
+          (m.reply ? '<div class="manage-reply">回复：' + esc(m.reply) + '</div>' : '') +
+          '<div class="reply-editor"><textarea class="m-textarea" data-reply-for="' + m.id + '" placeholder="回复这条留言…">' + esc(m.reply || '') + '</textarea>' +
+          '<button type="button" class="reply-btn" data-kind="messages" data-id="' + m.id + '">保存回复</button></div></li>'
+        ).join('') + '</ul>';
+      }
+      html += '</div>';
+      body.innerHTML = html;
+      body.querySelectorAll('.del-btn').forEach(btn => {
+        btn.onclick = async () => {
+          const kind = btn.dataset.kind;
+          const id = btn.dataset.id;
+          if (!confirm('确定删除这条内容？')) return;
+          btn.disabled = true;
+          const res = await adminFetch('/api/v1/admin/' + kind + '/' + id, { method: 'DELETE' });
+          if (!res.ok) {
+            notice.textContent = res.status === 401 ? '登录已过期，请重新登录' : '删除失败';
+            btn.disabled = false;
+            return;
+          }
+          await loadManage();
+        };
+      });
+      body.querySelectorAll('.reply-btn').forEach(btn => {
+        btn.onclick = async () => {
+          const kind = btn.dataset.kind;
+          const id = btn.dataset.id;
+          btn.disabled = true;
+          let res;
+          if (kind === 'messages') {
+            const ta = body.querySelector('[data-reply-for="' + id + '"]');
+            res = await adminFetch('/api/v1/admin/messages/' + id + '/reply', {
+              method: 'PUT',
+              body: { reply: ta ? ta.value : '' }
+            });
+          } else {
+            const ta = body.querySelector('[data-answer-for="' + id + '"]');
+            const cb = body.querySelector('[data-public-for="' + id + '"]');
+            res = await adminFetch('/api/v1/admin/questions/' + id, {
+              method: 'PUT',
+              body: { answer: ta ? ta.value : '', is_public: cb ? cb.checked : false }
+            });
+          }
+          if (!res.ok) {
+            notice.textContent = res.status === 401 ? '登录已过期，请重新登录' : '保存失败';
+            btn.disabled = false;
+            return;
+          }
+          await loadManage();
+        };
+      });
+    }
+
+    // ---------------- 卡片管理 ----------------
+    const CARD_TYPE_LABELS = {
+      intro: '介绍', status: '此刻', profile: '个人资料',
+      ask: '匿名提问', guestbook: '留言板', qa: '公开问答', text: '纯文本',
+      posts: '文章列表', gallery: '照片墙'
+    };
+    let editingCardId = null;
+
+    function renderCardExtra(type, data) {
+      const extra = $('cardExtra');
+      if (!extra) return;
+      data = data || {};
+      if (type === 'intro') {
+        const tags = Array.isArray(data.tags) ? data.tags.join(', ') : '';
+        extra.innerHTML = '<label>标签（逗号分隔）<input id="cardTags" class="m-input" value="' + esc(tags) + '"></label>';
+      } else if (type === 'profile') {
+        const items = Array.isArray(data.items)
+          ? data.items.map(i => [i.label || '', i.value || '', i.action || ''].join(' | ')).join('\n') : '';
+        const images = Array.isArray(data.images)
+          ? data.images.map(i => [i.label || '', i.src || ''].join(' | ')).join('\n') : '';
+        extra.innerHTML =
+          '<label>条目（每行：标签 | 内容 | 链接或动作，可留空）<textarea id="cardItems" class="m-textarea">' + esc(items) + '</textarea></label>' +
+          '<label>图片卡片（每行：标题 | 图片地址）<textarea id="cardImages" class="m-textarea">' + esc(images) + '</textarea></label>';
+      } else {
+        extra.innerHTML = '';
+      }
+    }
+
+    function openCardEditor(card) {
+      editingCardId = card ? card.id : null;
+      $('cardTitle').value = card ? (card.title || '') : '';
+      $('cardType').value = card ? (card.type || 'text') : 'text';
+      $('cardEyebrow').value = card ? (card.eyebrow || '') : '';
+      $('cardHeading').value = card ? (card.heading || '') : '';
+      $('cardBody').value = card ? (card.body || '') : '';
+      $('cardSort').value = card ? (card.sort_order != null ? card.sort_order : 0) : 0;
+      $('cardVisible').checked = card ? card.visible !== false : true;
+      renderCardExtra($('cardType').value, card ? (card.data || {}) : {});
+      $('cardSaveBtn').textContent = card ? '保存修改' : '创建卡片';
+      $('cardEditTip').hidden = true;
+      $('cardEditor').hidden = false;
+      $('cardEditor').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function closeCardEditor() {
+      editingCardId = null;
+      $('cardEditor').hidden = true;
+    }
+
+    async function loadCards() {
+      const notice = $('cardsNotice');
+      const list = $('cardsList');
+      if (!notice || !list) return;
+      notice.textContent = '加载中…';
+      const res = await adminFetch('/api/v1/admin/cards');
+      if (res.status === 401) {
+        notice.textContent = '登录已过期，请重新登录';
+        list.innerHTML = '';
+        return;
+      }
+      if (!res.ok) {
+        notice.textContent = '卡片加载失败';
+        list.innerHTML = '';
+        return;
+      }
+      const cards = Array.isArray(res.data && res.data.cards) ? res.data.cards : [];
+      notice.textContent = '共 ' + cards.length + ' 张卡片（顺序按排序值，首页只显示勾选可见的）';
+      list.innerHTML = cards.length ? '<ul class="manage-list">' + cards.map(c =>
+        '<li class="card-item"><div><div class="manage-who">' + esc(c.title) + '</div>' +
+        '<div class="meta-line">' + (CARD_TYPE_LABELS[c.type] || c.type) + ' · 排序 ' + c.sort_order +
+        (c.visible ? '' : ' · 已隐藏') + '</div></div>' +
+        '<div class="ops"><button type="button" class="card-edit-btn" data-id="' + c.id + '">编辑</button>' +
+        '<button type="button" class="del-btn card-del-btn" data-id="' + c.id + '">删除</button></div></li>'
+      ).join('') + '</ul>' : '<div class="manage-empty">暂无卡片，点击右上角「新增卡片」</div>';
+      list.querySelectorAll('.card-edit-btn').forEach(btn => {
+        btn.onclick = () => {
+          const card = cards.find(c => String(c.id) === String(btn.dataset.id));
+          if (card) openCardEditor(card);
+        };
+      });
+      list.querySelectorAll('.card-del-btn').forEach(btn => {
+        btn.onclick = async () => {
+          if (!confirm('确定删除这张卡片？')) return;
+          btn.disabled = true;
+          const r = await adminFetch('/api/v1/admin/cards/' + btn.dataset.id, { method: 'DELETE' });
+          if (!r.ok) { notice.textContent = '删除失败'; btn.disabled = false; return; }
+          if (editingCardId !== null && String(editingCardId) === String(btn.dataset.id)) closeCardEditor();
+          await loadCards();
+        };
+      });
+    }
+
+    async function saveCard() {
+      const tip = $('cardEditTip');
+      function showTip(msg) { tip.textContent = msg; tip.hidden = false; }
+      const title = $('cardTitle').value.trim();
+      if (!title) { showTip('请填写标签名'); return; }
+      const type = $('cardType').value;
+      const data = {};
+      if (type === 'intro') {
+        const tagsEl = $('cardTags');
+        data.tags = (tagsEl ? tagsEl.value : '').split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      } else if (type === 'profile') {
+        const itemsEl = $('cardItems');
+        const imagesEl = $('cardImages');
+        data.items = (itemsEl ? itemsEl.value : '').split('\n').map(s => s.trim()).filter(Boolean).map(line => {
+          const parts = line.split('|').map(x => x.trim());
+          return { label: parts[0] || '', value: parts[1] || '', action: parts[2] || '' };
+        }).filter(i => i.label || i.value);
+        data.images = (imagesEl ? imagesEl.value : '').split('\n').map(s => s.trim()).filter(Boolean).map(line => {
+          const parts = line.split('|').map(x => x.trim());
+          return { label: parts[0] || '', src: parts[1] || '' };
+        }).filter(i => i.src);
+      }
+      const payload = {
+        title: title,
+        type: type,
+        eyebrow: $('cardEyebrow').value.trim(),
+        heading: $('cardHeading').value.trim(),
+        body: $('cardBody').value.trim(),
+        data: data,
+        sort_order: parseInt($('cardSort').value, 10) || 0,
+        visible: $('cardVisible').checked
+      };
+      const btn = $('cardSaveBtn');
+      btn.disabled = true;
+      const res = await adminFetch(editingCardId === null ? '/api/v1/admin/cards' : '/api/v1/admin/cards/' + editingCardId, {
+        method: editingCardId === null ? 'POST' : 'PUT',
+        body: payload
+      });
+      btn.disabled = false;
+      if (!res.ok) {
+        showTip(res.status === 401 ? '登录已过期，请重新登录' : '保存失败');
+        return;
+      }
+      closeCardEditor();
+      await loadCards();
+    }
+
+    function clearBatteryView() {
+      const svg = $('batteryChart');
+      if (svg) svg.innerHTML = '';
+      const meta = $('batteryMeta');
+      if (meta) meta.textContent = '—';
+    }
+
+    function renderBattery(points) {
+      const svg = $('batteryChart');
+      const meta = $('batteryMeta');
+      if (!svg || !meta) return;
+      if (!points.length) {
+        svg.innerHTML = '';
+        meta.textContent = '该设备暂无电量数据（电脑端无电池）';
+        return;
+      }
+      const W = 640, H = 200, L = 38, R = 16, T = 14, B = 28;
+      const n = points.length;
+      const x = function (i) { return n === 1 ? (L + (W - L - R) / 2) : (L + (W - L - R) * i / (n - 1)); };
+      const y = function (v) { return T + (H - T - B) * (1 - Math.max(0, Math.min(100, Number(v))) / 100); };
+      let parts = [];
+      [0, 25, 50, 75, 100].forEach(function (v) {
+        const yy = y(v).toFixed(1);
+        parts.push('<line x1="' + L + '" y1="' + yy + '" x2="' + (W - R) + '" y2="' + yy + '" stroke="#e3e8ee" stroke-width="1"/>');
+        parts.push('<text x="' + (L - 6) + '" y="' + (Number(yy) + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="#9aa4b2">' + v + '</text>');
+      });
+      const d = points.map(function (p, i) {
+        return (i === 0 ? 'M' : 'L') + x(i).toFixed(1) + ' ' + y(p.battery).toFixed(1);
+      }).join(' ');
+      parts.push('<path d="' + d + '" fill="none" stroke="#4f7cac" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>');
+      const last = points[n - 1];
+      parts.push('<circle cx="' + x(n - 1).toFixed(1) + '" cy="' + y(last.battery).toFixed(1) + '" r="4.5" fill="' + (last.charging ? '#2eb67d' : '#4f7cac') + '" stroke="#fff" stroke-width="2"/>');
+      const firstTs = points[0].ts, lastTs = last.ts;
+      parts.push('<text x="' + L + '" y="' + (H - 8) + '" font-size="10" fill="#9aa4b2">' + esc(fmtTs(firstTs)) + '</text>');
+      parts.push('<text x="' + (W - R) + '" y="' + (H - 8) + '" text-anchor="end" font-size="10" fill="#9aa4b2">' + esc(fmtTs(lastTs)) + '</text>');
+      svg.innerHTML = parts.join('');
+      let mx = 0, mn = 100;
+      points.forEach(function (p) { mx = Math.max(mx, Number(p.battery)); mn = Math.min(mn, Number(p.battery)); });
+      meta.textContent = '最近 ' + batteryHours + ' 小时 · 最新 ' + last.battery + '%' +
+        (last.charging ? '（充电中）' : '') + ' · 最高 ' + mx + '% · 最低 ' + mn + '%';
+    }
+
+    async function loadBattery(force) {
+      if (selectedId == null) return;
+      const id = selectedId;
+      if (!force && batteryDevice === id && Date.now() - batteryLast < 25000) return;
+      if (batteryLoading) return;
+      batteryLoading = true;
+      try {
+        const data = await api('/api/v1/admin/devices/' + id + '/battery?hours=' + batteryHours);
+        if (id !== selectedId) return;
+        renderBattery(Array.isArray(data.points) ? data.points : []);
+        batteryDevice = id;
+        batteryLast = Date.now();
+      } catch (e) {
+        const meta = $('batteryMeta');
+        if (meta) meta.textContent = '电量数据加载失败';
+      } finally {
+        batteryLoading = false;
+      }
+    }
+
+    // ---------------- 文章管理 ----------------
+    let editingPostId = null;
+
+    function openPostEditor(post) {
+      editingPostId = post ? post.id : null;
+      $('postTitle').value = post ? (post.title || '') : '';
+      $('postSlug').value = post ? (post.slug || '') : '';
+      $('postSummary').value = post ? (post.summary || '') : '';
+      $('postContent').value = post ? (post.content || '') : '';
+      $('postPublished').checked = post ? post.published !== false : true;
+      $('postEditTip').hidden = true;
+      $('postEditor').hidden = false;
+      $('postEditor').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function closePostEditor() { editingPostId = null; $('postEditor').hidden = true; }
+
+    async function loadPostsAdmin() {
+      const notice = $('postsNotice'), list = $('postsList');
+      if (!notice || !list) return;
+      notice.textContent = '加载中…';
+      const res = await adminFetch('/api/v1/admin/posts');
+      if (!res.ok) {
+        notice.textContent = res.status === 401 ? '登录已过期，请重新登录' : '文章加载失败';
+        list.innerHTML = '';
+        return;
+      }
+      const posts = Array.isArray(res.data && res.data.posts) ? res.data.posts : [];
+      notice.textContent = '共 ' + posts.length + ' 篇文章（发布的会显示在首页「文章」卡片）';
+      list.innerHTML = posts.length ? '<ul class="manage-list">' + posts.map(p =>
+        '<li class="manage-item"><div class="manage-top"><span class="manage-who">' + esc(p.title) + '</span>' +
+        '<span class="manage-time">' + fmtTs(p.published_at || p.updated_at) + ' ' +
+        '<button type="button" class="card-edit-post" data-id="' + p.id + '" style="border:1px solid #e6e9ee;background:#fff;color:#6f7782;border-radius:8px;padding:2px 8px;font-size:11px;cursor:pointer">编辑</button> ' +
+        '<button type="button" class="del-btn post-del-btn" data-id="' + p.id + '">删除</button></span></div>' +
+        '<div class="manage-text" style="font-size:11px;color:#8a94a3">/' + esc(p.slug) + (p.published ? ' · 已发布' : ' · 草稿/隐藏') + '</div></li>'
+      ).join('') + '</ul>' : '<div class="manage-empty">还没有文章，点击右上角「写文章」</div>';
+      list.querySelectorAll('.card-edit-post').forEach(btn => {
+        btn.onclick = () => {
+          const post = posts.find(p => String(p.id) === String(btn.dataset.id));
+          if (post) openPostEditor(post);
+        };
+      });
+      list.querySelectorAll('.post-del-btn').forEach(btn => {
+        btn.onclick = async () => {
+          if (!confirm('确定删除这篇文章？')) return;
+          btn.disabled = true;
+          const r = await adminFetch('/api/v1/admin/posts/' + btn.dataset.id, { method: 'DELETE' });
+          if (!r.ok) { notice.textContent = '删除失败'; btn.disabled = false; return; }
+          await loadPostsAdmin();
+        };
+      });
+    }
+
+    async function savePost() {
+      const tip = $('postEditTip');
+      function showTip(msg) { tip.textContent = msg; tip.hidden = false; }
+      const title = $('postTitle').value.trim();
+      if (!title) { showTip('请填写标题'); return; }
+      const payload = {
+        title: title,
+        slug: $('postSlug').value.trim(),
+        summary: $('postSummary').value.trim(),
+        content: $('postContent').value,
+        published: $('postPublished').checked
+      };
+      const btn = $('postSaveBtn');
+      btn.disabled = true;
+      const res = await adminFetch(editingPostId === null ? '/api/v1/admin/posts' : '/api/v1/admin/posts/' + editingPostId, {
+        method: editingPostId === null ? 'POST' : 'PUT',
+        body: payload
+      });
+      btn.disabled = false;
+      if (!res.ok) {
+        showTip(res.status === 401 ? '登录已过期' : ((res.data && res.data.detail) ? String(res.data.detail) : '保存失败'));
+        return;
+      }
+      closePostEditor();
+      await loadPostsAdmin();
+    }
+
+    // ---------------- 照片墙管理 ----------------
+    async function loadPhotosAdmin() {
+      const list = $('photosAdminList');
+      if (!list) return;
+      const res = await adminFetch('/api/v1/admin/photos');
+      if (!res.ok) { list.innerHTML = '<div class="manage-empty">照片加载失败</div>'; return; }
+      const photos = Array.isArray(res.data && res.data.photos) ? res.data.photos : [];
+      if (!photos.length) { list.innerHTML = '<div class="manage-empty">还没有照片，上传第一张吧</div>'; return; }
+      list.innerHTML = photos.map(p =>
+        '<div class="photo-item"><img src="' + API + '/api/v1/public/photos/' + p.id + '/file" alt="" loading="lazy">' +
+        '<div class="meta"><div class="t">' + esc(p.title || '未命名') + '</div><div class="d">' + esc(p.description || '') + '</div></div>' +
+        '<div class="ops"><button type="button" class="photo-edit-btn" data-id="' + p.id + '">编辑</button>' +
+        '<button type="button" class="del-btn photo-del-btn" data-id="' + p.id + '">删除</button></div></div>'
+      ).join('');
+      list.querySelectorAll('.photo-edit-btn').forEach(btn => {
+        btn.onclick = async () => {
+          const p = photos.find(x => String(x.id) === String(btn.dataset.id));
+          if (!p) return;
+          const title = prompt('照片标题', p.title || '');
+          if (title === null) return;
+          const description = prompt('照片描述', p.description || '');
+          if (description === null) return;
+          const r = await adminFetch('/api/v1/admin/photos/' + p.id, { method: 'PUT', body: { title: title, description: description } });
+          if (r.ok) await loadPhotosAdmin(); else alert('保存失败');
+        };
+      });
+      list.querySelectorAll('.photo-del-btn').forEach(btn => {
+        btn.onclick = async () => {
+          if (!confirm('确定删除这张照片？')) return;
+          btn.disabled = true;
+          const r = await adminFetch('/api/v1/admin/photos/' + btn.dataset.id, { method: 'DELETE' });
+          if (!r.ok) { alert('删除失败'); btn.disabled = false; return; }
+          await loadPhotosAdmin();
+        };
+      });
+    }
+
+    async function uploadPhoto() {
+      const fileInput = $('photoFile');
+      const tip = $('photoTip');
+      function showTip(msg, ok) { tip.textContent = msg; tip.style.color = ok ? 'var(--ok)' : 'var(--warn)'; tip.hidden = false; }
+      const file = fileInput && fileInput.files && fileInput.files[0];
+      if (!file) { showTip('请先选择一张图片'); return; }
+      const btn = $('photoUploadBtn');
+      btn.disabled = true;
+      btn.textContent = '处理中…';
+      try {
+        const dataUrl = await new Promise(function (resolve, reject) {
+          const reader = new FileReader();
+          reader.onload = function () { resolve(reader.result); };
+          reader.onerror = function () { reject(new Error('读取图片失败')); };
+          reader.readAsDataURL(file);
+        });
+        const img = await new Promise(function (resolve, reject) {
+          const im = new Image();
+          im.onload = function () { resolve(im); };
+          im.onerror = function () { reject(new Error('图片无法解析')); };
+          im.src = dataUrl;
+        });
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        const out = canvas.toDataURL('image/jpeg', 0.82);
+        const res = await adminFetch('/api/v1/admin/photos', {
+          method: 'POST',
+          body: { title: $('photoTitle').value.trim(), description: $('photoDesc').value.trim(), image_base64: out }
+        });
+        if (!res.ok) {
+          const detail = (res.data && res.data.detail) ? String(res.data.detail) : '上传失败';
+          showTip(detail); return;
+        }
+        $('photoTitle').value = ''; $('photoDesc').value = ''; fileInput.value = '';
+        showTip('上传成功', true);
+        await loadPhotosAdmin();
+      } catch (e) {
+        showTip((e && e.message) || '上传失败');
+      } finally {
+        btn.disabled = false; btn.textContent = '上传照片';
+      }
+    }
+
+    function render() {
+      $('historyCard').style.display = selectedId == null ? 'none' : '';
+      $('batteryCard').style.display = selectedId == null ? 'none' : '';
+      $('chips').innerHTML = devices.map(d =>
+        '<div class="chip' + (d.id === selectedId ? ' active' : '') + '" data-id="' + d.id + '">' +
+        '<span class="dot' + (d.online ? ' on' : '') + '"></span>' + esc(d.name) + '</div>'
+      ).join('');
+      document.querySelectorAll('.chip').forEach(el => {
+        el.onclick = () => {
+          const id = Number(el.dataset.id);
+          if (id === selectedId) return;
+          selectedId = id; detail = null; usage = []; shotId = null; shotMsg = null;
+          if (shotUrl) { URL.revokeObjectURL(shotUrl); shotUrl = null; }
+          historyDevice = null; clearHistoryView();
+          batteryDevice = null; clearBatteryView();
+          render(); loadDetail().then(() => { loadHistory(true); loadBattery(true); }).catch(() => {});
+        };
+      });
+      $('meta').textContent = lastRefresh ? '更新于 ' + fmtTs(lastRefresh / 1000) : '';
+      if (!detail) {
+        $('content').innerHTML = '<div class="card"><span style="color:var(--muted)">' + (devices.length ? '加载中…' : '暂无设备') + '</span></div>';
+        return;
+      }
+      const hb = detail.latest_heartbeat || null;
+      const loc = detail.latest_location || null;
+      const cur = detail.latest_usage || null;
+      const online = !!detail.online;
+      const sharing = hb && hb.sharing_active === 1;
+      const battery = hb && typeof hb.battery === 'number' && hb.battery >= 0 ? (hb.battery + '%' + (hb.charging ? '（充电中）' : '')) : '—';
+      const netMap = { wifi: 'WiFi', cellular: '移动网络', ethernet: '有线网络' };
+      const net = hb ? (netMap[hb.network] || hb.network || '—') : '—';
+      const curText = cur ? (cur.package === '__hidden__' ? '已隐藏' : ((cur.app_name && cur.app_name !== cur.package) ? cur.app_name : (cur.package || '—'))) : '—';
+
+      let html = '';
+      html += '<div class="card"><h3>设备状态</h3>' +
+        '<div class="kv"><span class="k">在线状态</span><span class="v ' + (online ? 'ok' : 'warn') + '">' + (online ? '在线' : '离线') + '</span></div>' +
+        '<div class="kv"><span class="k">最后活动</span><span class="v">' + fmtTs(detail.last_seen) + '</span></div>' +
+        (hb ? '<div class="kv"><span class="k">网络</span><span class="v">' + esc(net) + '</span></div>' : '') +
+        (hb ? '<div class="kv"><span class="k">电量</span><span class="v">' + esc(battery) + '</span></div>' : '') +
+        (hb ? '<div class="kv"><span class="k">画面共享</span><span class="v ' + (sharing ? 'ok' : '') + '">' + (sharing ? '已开启' : '未开启') + '</span></div>' : '') +
+        '<div class="kv"><span class="k">当前应用</span><span class="v">' + esc(curText) + '</span></div></div>';
+
+      html += '<div class="card"><h3>位置</h3>';
+      if (!loc) {
+        html += '<span style="color:var(--muted)">暂无位置信息</span>';
+      } else {
+        const lat = Number(loc.lat), lon = Number(loc.lon);
+        const acc = loc.accuracy != null ? '约 ' + Math.round(loc.accuracy) + ' 米' : '—';
+        const gcj = wgs84ToGcj02(lon, lat);
+        const amapUrl = 'https://uri.amap.com/marker?position=' + gcj[0].toFixed(6) + ',' + gcj[1].toFixed(6) + '&name=' + encodeURIComponent('我的位置') + '&coordinate=gaode&callnative=1';
+        html += '<div class="kv"><span class="k">坐标</span><span class="v">' + lat.toFixed(5) + ', ' + lon.toFixed(5) + '</span></div>' +
+          '<div class="kv"><span class="k">精度</span><span class="v">' + acc + '</span></div>' +
+          '<div class="kv"><span class="k">时间</span><span class="v">' + fmtTs(loc.ts) + '</span></div>' +
+          '<div class="row"><a href="' + amapUrl + '" target="_blank" rel="noopener"><button class="soft block" type="button">查看地图</button></a></div>';
+      }
+      html += '</div>';
+
+      html += '<div class="card"><h3>当前画面</h3>';
+      if (shotUrl) html += '<img class="shot" src="' + shotUrl + '" alt="当前画面">';
+      else html += '<div class="shot-empty">' + esc(shotMsg || '点击下方按钮获取当前画面') + '</div>';
+      if (shotMsg && shotUrl) html += '<div class="msg">' + esc(shotMsg) + '</div>';
+      html += '<div class="row"><button id="shotBtn" type="button" ' + (shotBusy ? 'disabled' : '') + '>' +
+        (shotBusy ? '<span class="spinner"></span>获取中…' : '查看当前画面') + '</button></div>';
+      html += '</div>';
+
+      html += '<div class="card"><h3>最近使用记录</h3>';
+      if (!usage.length) html += '<span style="color:var(--muted)">暂无记录</span>';
+      else html += '<ul class="usage">' + usage.slice().reverse().map(u =>
+        '<li><span class="a">' + esc(usageLabel(u)) + '</span><span class="t">' + fmtTs(u.ts) + '</span></li>'
+      ).join('') + '</ul>';
+      html += '</div>';
+
+      html += '<div class="card"><h3>发送通知</h3>' +
+        '<input id="notifyTitle" type="text" value="' + esc(notifyTitle) + '" placeholder="标题" style="margin-bottom:8px">' +
+        '<textarea id="notifyBody" placeholder="想说的话…">' + esc(notifyBody) + '</textarea>' +
+        '<div class="row"><button id="notifyBtn" type="button">发送到这台设备</button></div>' +
+        '<div id="notifyTip" class="msg" hidden></div></div>';
+
+      $('content').innerHTML = html;
+      const shotBtn = $('shotBtn');
+      if (shotBtn) shotBtn.onclick = requestScreenshot;
+      const notifyBtn = $('notifyBtn');
+      if (notifyBtn) notifyBtn.onclick = sendNotify;
+      const titleEl = $('notifyTitle');
+      if (titleEl) titleEl.oninput = () => { notifyTitle = titleEl.value; };
+      const bodyEl = $('notifyBody');
+      if (bodyEl) bodyEl.oninput = () => { notifyBody = bodyEl.value; };
+    }
+
+    $('batteryRange').addEventListener('click', function (e) {
+      const btn = e.target.closest('.range-btn');
+      if (!btn) return;
+      batteryHours = Number(btn.dataset.hours) || 24;
+      Array.prototype.forEach.call($('batteryRange').children, b => b.classList.toggle('active', b === btn));
+      loadBattery(true);
+    });
+
+    $('historyRange').addEventListener('click', function (e) {
+      const btn = e.target.closest('.range-btn');
+      if (!btn) return;
+      historyHours = Number(btn.dataset.hours) || 24;
+      Array.prototype.forEach.call($('historyRange').children, b => b.classList.toggle('active', b === btn));
+      loadHistory(true);
+    });
+
+    $('manageRefresh').addEventListener('click', function () { loadManage(); });
+    $('cardsRefresh').addEventListener('click', function () { loadCards(); });
+    $('cardAddBtn').addEventListener('click', function () { openCardEditor(null); });
+    $('cardCancelBtn').addEventListener('click', closeCardEditor);
+    $('cardSaveBtn').addEventListener('click', saveCard);
+    $('cardType').addEventListener('change', function () {
+      renderCardExtra(this.value, editingCardId === null ? {} : {});
+    });
+    $('postAddBtn').addEventListener('click', function () { openPostEditor(null); });
+    $('postCancelBtn').addEventListener('click', closePostEditor);
+    $('postSaveBtn').addEventListener('click', savePost);
+    $('postsRefresh').addEventListener('click', function () { loadPostsAdmin(); });
+    $('photosRefresh').addEventListener('click', function () { loadPhotosAdmin(); });
+    $('photoUploadBtn').addEventListener('click', uploadPhoto);
+    $('loginBtn').onclick = login;
+    $('tokenInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+    $('logoutBtn').onclick = () => logout('');
+
+    if (token) {
+      $('loginView').hidden = true;
+      $('appView').hidden = false;
+      $('headActions').hidden = false;
+      boot().catch((e) => { if (e.message !== '未授权') { $('meta').textContent = e.message; } });
+    } else {
+      showLogin('');
+    }
+  })();
+  </script>
+</body>
+</html>
