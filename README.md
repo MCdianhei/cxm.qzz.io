@@ -97,3 +97,9 @@ GET https://api.cxm.qzz.io/api/v1/public/summary
 scp -r /home/cui/home-monitor/site/. cui@192.168.0.100:/tmp/site-new/
 ssh cui@192.168.0.100 'sudo cp -r /tmp/site-new/. /var/www/html/ && sudo chown -R www-data:www-data /var/www/html'
 ```
+
+## License
+
+- Code in this repository is released under the **MIT License** (see [LICENSE](LICENSE)).
+- Unless otherwise stated, personal content remains © 2026 MCdianhei and is **not** covered by the MIT License, including but not limited to: articles, photos, certificate image, payment QR codes, and other personal images/works.
+- Third-party dependencies (such as Leaflet) keep their own licenses; Leaflet is BSD-2-Clause.
