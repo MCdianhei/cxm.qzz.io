@@ -406,51 +406,76 @@
         });
     }
 
+    let likeTotal = 0;
+    let likePending = 0;
+    let likeSending = false;
+
+    function renderLikeCount() {
+      var c = $('likeCount');
+      if (c) c.textContent = String(likeTotal + likePending);
+    }
+
     function loadLikes() {
       fetch(API_BASE + '/api/v1/public/likes', { cache: 'no-store' })
         .then(function (r) { return r.json(); })
-        .then(function (d) { var c = $('likeCount'); if (c && typeof d.total === 'number') c.textContent = String(d.total); })
+        .then(function (d) {
+          if (typeof d.total === 'number') likeTotal = d.total;
+          renderLikeCount();
+        })
         .catch(function () {});
+    }
+
+    function likeShake(btn) {
+      btn.classList.remove('shake');
+      void btn.offsetWidth;
+      btn.classList.add('shake');
+      setTimeout(function () { btn.classList.remove('shake'); }, 420);
+    }
+
+    async function processLikeQueue(btn) {
+      if (likeSending) return;
+      likeSending = true;
+      while (likePending > 0) {
+        try {
+          var r = await fetch(API_BASE + '/api/v1/public/likes', { method: 'POST' });
+          var d = await r.json().catch(function () { return {}; });
+          if (!r.ok) throw new Error((d && d.detail) || 'failed');
+          if (typeof d.total === 'number') likeTotal = d.total;
+          likePending = Math.max(0, likePending - 1);
+          renderLikeCount();
+        } catch (e) {
+          likePending = 0;
+          renderLikeCount();
+          likeShake(btn);
+          break;
+        }
+      }
+      likeSending = false;
+      if (likePending > 0) processLikeQueue(btn);
     }
 
     function bindLikeWidget() {
       var btn = $('likeBtn');
       if (!btn) return;
-      var countEl = $('likeCount');
       btn.addEventListener('click', function () {
-        if (btn.dataset.busy === '1') return;
-        btn.dataset.busy = '1';
-        fetch(API_BASE + '/api/v1/public/likes', { method: 'POST' })
-          .then(function (r) {
-            return r.json().catch(function () { return {}; }).then(function (d) {
-              if (!r.ok) { var err = new Error((d && d.detail) || 'failed'); err.status = r.status; throw err; }
-              return d;
-            });
-          })
-          .then(function (d) {
-            if (countEl && typeof d.total === 'number') countEl.textContent = String(d.total);
-            btn.classList.remove('liked');
-            void btn.offsetWidth;
-            btn.classList.add('liked');
-            for (var i = 0; i < 4; i++) {
-              var h = document.createElement('span');
-              h.className = 'like-float';
-              h.textContent = '♥';
-              h.style.left = (8 + Math.random() * 22) + 'px';
-              h.style.animationDelay = (i * 60) + 'ms';
-              h.style.fontSize = (11 + Math.random() * 6) + 'px';
-              btn.appendChild(h);
-              (function (el) { setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1000); })(h);
-            }
-            setTimeout(function () { btn.classList.remove('liked'); }, 650);
-          })
-          .catch(function (e) {
-            btn.classList.remove('shake');
-            void btn.offsetWidth;
-            btn.classList.add('shake');
-            setTimeout(function () { btn.classList.remove('shake'); }, 400);
-          })
-          .finally(function () { btn.dataset.busy = ''; });
+        // Optimistic: update count and play animation immediately, then queue the API call.
+        likePending += 1;
+        renderLikeCount();
+        btn.classList.remove('liked');
+        void btn.offsetWidth;
+        btn.classList.add('liked');
+        for (var i = 0; i < 4; i++) {
+          var h = document.createElement('span');
+          h.className = 'like-float';
+          h.textContent = '♥';
+          h.style.left = (8 + Math.random() * 22) + 'px';
+          h.style.animationDelay = (i * 55) + 'ms';
+          h.style.fontSize = (11 + Math.random() * 6) + 'px';
+          btn.appendChild(h);
+          (function (el) { setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1000); })(h);
+        }
+        setTimeout(function () { btn.classList.remove('liked'); }, 650);
+        processLikeQueue(btn);
       });
       loadLikes();
     }
