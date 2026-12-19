@@ -207,6 +207,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL DEFAULT '',
             description TEXT NOT NULL DEFAULT '',
+            album TEXT NOT NULL DEFAULT '',
             filename TEXT NOT NULL,
             created_at REAL NOT NULL
         );
@@ -233,6 +234,9 @@ def _init_schema(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE questions ADD COLUMN answered_at REAL")
     if "is_public" not in q_cols:
         conn.execute("ALTER TABLE questions ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0")
+    photo_cols = [r[1] for r in conn.execute("PRAGMA table_info(photos)").fetchall()]
+    if photo_cols and "album" not in photo_cols:
+        conn.execute("ALTER TABLE photos ADD COLUMN album TEXT NOT NULL DEFAULT ''")
     if "site_cards" not in existed:
         _seed_default_site_cards(conn)
     conn.commit()
@@ -666,12 +670,14 @@ class PostIn(BaseModel):
 class PhotoIn(BaseModel):
     title: str = Field(default="", max_length=80)
     description: str = Field(default="", max_length=300)
+    album: str = Field(default="", max_length=60)
     image_base64: str = Field(min_length=10)
 
 
 class PhotoMetaIn(BaseModel):
     title: str = Field(default="", max_length=80)
     description: str = Field(default="", max_length=300)
+    album: str = Field(default="", max_length=60)
 
 
 app = FastAPI(title="Self Device Monitor", version="0.1.0")
@@ -1498,7 +1504,7 @@ def _photo_media_type(filename: str) -> str:
 
 @app.get("/api/v1/public/photos")
 def public_photos(limit: int = Query(default=100, ge=1, le=300)) -> dict[str, Any]:
-    rows = q("SELECT id, title, description, created_at FROM photos ORDER BY id DESC LIMIT ?", (limit,))
+    rows = q("SELECT id, title, description, album, created_at FROM photos ORDER BY id DESC LIMIT ?", (limit,))
     return {"photos": [dict(r) for r in rows]}
 
 
@@ -1549,8 +1555,8 @@ def admin_photo_create(payload: PhotoIn) -> dict[str, Any]:
     filename = f"photos/{int(ts * 1000)}_{secrets.token_hex(3)}.{ext}"
     (DATA_DIR / filename).write_bytes(bytes_)
     pid = execute(
-        "INSERT INTO photos(title, description, filename, created_at) VALUES(?,?,?,?)",
-        (payload.title.strip(), payload.description.strip(), filename, ts),
+        "INSERT INTO photos(title, description, album, filename, created_at) VALUES(?,?,?,?,?)",
+        (payload.title.strip(), payload.description.strip(), payload.album.strip(), filename, ts),
     )
     row = q1("SELECT * FROM photos WHERE id=?", (pid,))
     return {"ok": True, "photo": dict(row)}
@@ -1562,8 +1568,8 @@ def admin_photo_update(photo_id: int, payload: PhotoMetaIn) -> dict[str, Any]:
     if row is None:
         raise HTTPException(404, "photo not found")
     execute(
-        "UPDATE photos SET title=?, description=? WHERE id=?",
-        (payload.title.strip(), payload.description.strip(), photo_id),
+        "UPDATE photos SET title=?, description=?, album=? WHERE id=?",
+        (payload.title.strip(), payload.description.strip(), payload.album.strip(), photo_id),
     )
     return {"ok": True}
 

@@ -12,7 +12,7 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/"><span class="brand-dot" aria-hidden="true"></span>MCdianhei</a>
+    <a class="brand" href="/"><img class="brand-logo" src="/assets/logo.svg" alt="" aria-hidden="true">MCdianhei</a>
     <span class="top-note">个人站点</span>
   </header>
 
@@ -316,7 +316,7 @@
       return cardShell(card,
         '<h2>' + esc(card.heading || card.title) + '</h2>' +
         paragraphs(card.body) +
-        '<div id="photoGrid" class="photo-grid"><div class="msg-empty">加载中…</div></div>'
+        '<div id="photoGrid" class="photo-grid" data-album="' + esc((card.data && card.data.album) || '') + '"><div class="msg-empty">加载中…</div></div>'
       );
     }
 
@@ -580,14 +580,16 @@
         .catch(function () { box.innerHTML = '<div class="msg-empty">文章加载失败</div>'; });
     }
 
-    function loadPhotosPublic() {
+    function loadPhotosPublic(album) {
       var box = $('photoGrid');
       if (!box) return;
-      fetch(API_BASE + '/api/v1/public/photos?limit=100', { cache: 'no-store' })
+      var wanted = typeof album === 'string' ? album : (box.getAttribute('data-album') || '');
+      fetch(API_BASE + '/api/v1/public/photos?limit=200', { cache: 'no-store' })
         .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
         .then(function (d) {
-          var photos = Array.isArray(d.photos) ? d.photos : [];
-          if (!photos.length) { box.innerHTML = '<div class="msg-empty">还没有照片</div>'; return; }
+          var all = Array.isArray(d.photos) ? d.photos : [];
+          var photos = wanted ? all.filter(function (p) { return (p.album || '') === wanted; }) : all;
+          if (!photos.length) { box.innerHTML = '<div class="msg-empty">' + (wanted ? '这个相册还没有照片' : '还没有照片') + '</div>'; return; }
           box.innerHTML = photos.map(function (p) {
             var src = API_BASE + '/api/v1/public/photos/' + p.id + '/file';
             var title = p.title || '照片';
@@ -682,7 +684,7 @@
       if (card.type === 'guestbook') bindGuestbook();
       if (card.type === 'qa') loadQa();
       if (card.type === 'posts') loadPosts();
-      if (card.type === 'gallery') loadPhotosPublic();
+      if (card.type === 'gallery') loadPhotosPublic((card.data && card.data.album) || '');
       // profile actions: modal images and copy buttons
       cardEl.querySelectorAll('[data-modal-img]').forEach(function (el) {
         el.addEventListener('click', function () {
@@ -769,7 +771,7 @@
       } else if (card.type === 'posts') {
         loadPosts();
       } else if (card.type === 'gallery') {
-        loadPhotosPublic();
+        loadPhotosPublic((card.data && card.data.album) || '');
       }
     }
 

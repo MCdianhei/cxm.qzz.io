@@ -506,3 +506,5 @@ textarea.field { min-height: 98px; resize: none; line-height: 1.65; }
 #modalImg { max-height: 56vh; margin: 0 auto 4px; }
 #photoGiscus { margin-top: 12px; padding-top: 10px; }
 #photoGiscus .giscus-note { margin-top: 2px; }
+
+.brand-logo { width: 28px; height: 28px; border-radius: 8px; display: block; box-shadow: 0 3px 10px rgba(120, 110, 180, 0.18); }

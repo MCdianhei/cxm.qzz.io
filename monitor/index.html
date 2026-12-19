@@ -272,8 +272,9 @@
         <div class="card-editor">
           <div class="form-grid">
             <label>标题<input id="photoTitle" class="m-input" maxlength="80"></label>
-            <label>描述<input id="photoDesc" class="m-input" maxlength="300"></label>
+            <label>相册 / 画廊名称（可选）<input id="photoAlbum" class="m-input" maxlength="60" placeholder="默认相册"></label>
           </div>
+          <label>描述<input id="photoDesc" class="m-input" maxlength="300"></label>
           <label>选择图片（会自动压缩到最长边 1600px）<input id="photoFile" type="file" accept="image/*" class="m-input"></label>
           <div class="row"><button id="photoUploadBtn" type="button">上传照片</button></div>
           <div id="photoTip" class="msg" hidden></div>
@@ -770,6 +771,14 @@
         extra.innerHTML =
           '<label>条目（每行：标签 | 内容 | 链接或动作，可留空）<textarea id="cardItems" class="m-textarea">' + esc(items) + '</textarea></label>' +
           '<label>图片卡片（每行：标题 | 图片地址）<textarea id="cardImages" class="m-textarea">' + esc(images) + '</textarea></label>';
+      } else if (type === 'gallery') {
+        const album = data.album || '';
+        extra.innerHTML =
+          '<label>展示的相册 / 画廊（留空显示全部照片）<input id="cardAlbum" class="m-input" maxlength="60" value="' + esc(album) + '" placeholder="默认相册"></label>' +
+          '<p class="form-note">照片在控制台「照片墙」页面上传，上传时可填写相册名；这里填写相册名即可只展示该相册，留空则展示全部照片。</p>' +
+          '<div class="row"><button type="button" class="range-btn" id="gotoPhotosBtn">打开照片墙管理 →</button></div>';
+        const gp = $('gotoPhotosBtn');
+        if (gp) gp.onclick = function () { closeCardEditor(); showTab('photos'); };
       } else {
         extra.innerHTML = '';
       }
@@ -860,6 +869,9 @@
           const parts = line.split('|').map(x => x.trim());
           return { label: parts[0] || '', src: parts[1] || '' };
         }).filter(i => i.src);
+      } else if (type === 'gallery') {
+        const albumEl = $('cardAlbum');
+        data.album = albumEl ? albumEl.value.trim() : '';
       }
       const payload = {
         title: title,
@@ -1037,7 +1049,7 @@
       if (!photos.length) { list.innerHTML = '<div class="manage-empty">还没有照片，上传第一张吧</div>'; return; }
       list.innerHTML = photos.map(p =>
         '<div class="photo-item"><img src="' + API + '/api/v1/public/photos/' + p.id + '/file" alt="" loading="lazy">' +
-        '<div class="meta"><div class="t">' + esc(p.title || '未命名') + '</div><div class="d">' + esc(p.description || '') + '</div></div>' +
+        '<div class="meta"><div class="t">' + esc(p.title || '未命名') + '</div><div class="d">' + esc(p.description || '') + (p.album ? ' · 相册：' + esc(p.album) : '') + '</div></div>' +
         '<div class="ops"><button type="button" class="photo-edit-btn" data-id="' + p.id + '">编辑</button>' +
         '<button type="button" class="del-btn photo-del-btn" data-id="' + p.id + '">删除</button></div></div>'
       ).join('');
@@ -1049,7 +1061,9 @@
           if (title === null) return;
           const description = prompt('照片描述', p.description || '');
           if (description === null) return;
-          const r = await adminFetch('/api/v1/admin/photos/' + p.id, { method: 'PUT', body: { title: title, description: description } });
+          const album = prompt('所属相册 / 画廊名称（留空=默认相册）', p.album || '');
+          if (album === null) return;
+          const r = await adminFetch('/api/v1/admin/photos/' + p.id, { method: 'PUT', body: { title: title, description: description, album: album } });
           if (r.ok) await loadPhotosAdmin(); else alert('保存失败');
         };
       });
@@ -1096,13 +1110,13 @@
         const out = canvas.toDataURL('image/jpeg', 0.82);
         const res = await adminFetch('/api/v1/admin/photos', {
           method: 'POST',
-          body: { title: $('photoTitle').value.trim(), description: $('photoDesc').value.trim(), image_base64: out }
+          body: { title: $('photoTitle').value.trim(), description: $('photoDesc').value.trim(), album: $('photoAlbum').value.trim(), image_base64: out }
         });
         if (!res.ok) {
           const detail = (res.data && res.data.detail) ? String(res.data.detail) : '上传失败';
           showTip(detail); return;
         }
-        $('photoTitle').value = ''; $('photoDesc').value = ''; fileInput.value = '';
+        $('photoTitle').value = ''; $('photoDesc').value = ''; $('photoAlbum').value = ''; fileInput.value = '';
         showTip('上传成功', true);
         await loadPhotosAdmin();
       } catch (e) {
