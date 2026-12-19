@@ -1,31 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="MCdianhei logo: rounded M and inverted-exclamation i on trans pride flag">
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="128"
+     height="128"
+     viewBox="0 0 128 128">
+
   <defs>
-    <clipPath id="tile"><rect width="128" height="128" rx="30"/></clipPath>
-    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
-      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0"/>
-      <stop offset="1" stop-color="#2E3350" stop-opacity="0.10"/>
-    </linearGradient>
+    <clipPath id="rounded-bg">
+      <rect width="128" height="128" rx="25"/>
+    </clipPath>
   </defs>
-  <g clip-path="url(#tile)">
-    <rect width="128" height="128" fill="#FFFFFF"/>
-    <rect x="0" y="0" width="128" height="25.6" fill="#5BCEFA"/>
-    <rect x="0" y="25.6" width="128" height="25.6" fill="#F5A9B8"/>
-    <rect x="0" y="51.2" width="128" height="25.6" fill="#FFFFFF"/>
-    <rect x="0" y="76.8" width="128" height="25.6" fill="#F5A9B8"/>
-    <rect x="0" y="102.4" width="128" height="25.6" fill="#5BCEFA"/>
-    <rect width="128" height="128" fill="url(#shine)"/>
+
+  <!-- Transgender flag background -->
+  <g clip-path="url(#rounded-bg)">
+    <rect width="128" height="25.6" y="0" fill="#5BCEFA"/>
+    <rect width="128" height="25.6" y="25.6" fill="#F5A9B8"/>
+    <rect width="128" height="25.6" y="51.2" fill="#FFFFFF"/>
+    <rect width="128" height="25.6" y="76.8" fill="#F5A9B8"/>
+    <rect width="128" height="25.6" y="102.4" fill="#5BCEFA"/>
   </g>
-  <rect x="1.4" y="1.4" width="125.2" height="125.2" rx="28.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2.4"/>
 
-  <!-- M: rounded ribbon monogram with navy outline for contrast on the white stripe -->
-  <path d="M19 94 V45 C19 36 26 33.5 32 39 L49.5 59 L67 39 C73 33.5 80 36 80 45 V94"
-        fill="none" stroke="#2F3B58" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M19 94 V45 C19 36 26 33.5 32 39 L49.5 59 L67 39 C73 33.5 80 36 80 45 V94"
-        fill="none" stroke="#FFFFFF" stroke-width="13.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Main M symbol -->
+  <path
+    d="M 25,91
+       L 25,37
+       Q 25,31 31,31
+       L 39,31
+       Q 43,31 46,36
+       L 64,64
+       L 82,36
+       Q 85,31 90,31
+       L 97,31
+       Q 103,31 103,37
+       L 103,91
+       L 84,91
+       L 84,59
+       L 69,83
+       Q 67,87 64,87
+       Q 61,87 59,83
+       L 44,59
+       L 44,91
+       Z"
+    fill="#FFFFFF"
+    stroke="#263849"
+    stroke-width="5"
+    stroke-linejoin="round"
+    stroke-linecap="round"/>
 
-  <!-- i: dot on top + short stem, a tip of the hat to the original inverted exclamation mark -->
-  <circle cx="104" cy="38.5" r="6.6" fill="#FFFFFF" stroke="#2F3B58" stroke-width="3.2"/>
-  <line x1="104" y1="54" x2="104" y2="92" stroke="#2F3B58" stroke-width="16" stroke-linecap="round"/>
-  <line x1="104" y1="54" x2="104" y2="92" stroke="#FFFFFF" stroke-width="9.6" stroke-linecap="round"/>
+  <!-- Independent lowercase i -->
+  <circle
+    cx="113"
+    cy="39"
+    r="5.5"
+    fill="#FFFFFF"
+    stroke="#263849"
+    stroke-width="3"/>
+
+  <path
+    d="M 113,58
+       L 113,91"
+    fill="none"
+    stroke="#263849"
+    stroke-width="7"
+    stroke-linecap="round"/>
+
 </svg>

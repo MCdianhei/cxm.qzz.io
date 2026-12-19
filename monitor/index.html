@@ -15,6 +15,8 @@
     .wrap { max-width:720px; margin:0 auto; padding:20px 14px 48px; }
     header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
     header h1 { font-size:18px; margin:0; font-weight:600; }
+    .console-title { display:flex; align-items:center; gap:8px; }
+    .console-logo { width:26px; height:26px; border-radius:7px; display:block; }
     .token-box { background:var(--card); border-radius:16px; padding:22px; box-shadow:0 3px 10px rgba(0,0,0,.05); margin-top:40px; }
     .token-box h2 { margin:0 0 6px; font-size:17px; }
     .token-box p { margin:0 0 14px; color:var(--muted); font-size:13px; }
@@ -130,7 +132,10 @@
 <body>
   <div class="wrap">
     <header>
-      <h1>控制台</h1>
+      <div class="console-title">
+        <img class="console-logo" src="/assets/logo.svg" alt="">
+        <h1>控制台</h1>
+      </div>
       <div id="headActions" hidden><button class="ghost" id="logoutBtn">退出</button></div>
     </header>
 
