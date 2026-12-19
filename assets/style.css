@@ -753,3 +753,5 @@ textarea.field { min-height: 98px; resize: none; line-height: 1.65; }
   transition:border-color .15s, color .15s, background .15s;
 }
 .lang-switch:hover { color:var(--accent-deep); border-color:#cbd5f2; background:#fff; text-decoration:none; }
+
+.comments-title { font-size:13px; font-weight:700; color:#262837; margin-bottom:8px; }

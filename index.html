@@ -68,7 +68,7 @@
       <img class="photo-page-img" id="photoPageImg" alt="">
       <div class="photo-page-title" id="photoPageTitle"></div>
       <div class="photo-page-desc" id="photoPageDesc"></div>
-      <div class="comments" id="photoViewGiscus"></div>
+      <div class="comments"><div class="comments-title" id="photoCommentsTitle">评论</div><div id="photoViewGiscus"></div></div>
     </div>
   </div>
 
@@ -907,7 +907,7 @@
             'data-input-position': 'bottom',
             'data-theme': 'preferred_color_scheme',
             'data-lang': LANG === 'en' ? 'en' : 'zh-CN',
-            'data-loading': 'lazy'
+            'data-loading': 'eager'
           };
           Object.keys(attrs).forEach(function (k) { s.setAttribute(k, attrs[k]); });
           mount.appendChild(s);
@@ -1016,7 +1016,7 @@
       rail.innerHTML = '<div class="rail-card rail-view">' +
         '<div class="rail-view-head"><button type="button" class="rail-back" id="railBackBtn">' + T('← 返回', '← Back') + '</button><span class="article-tag">' + T('文章', 'Article') + '</span></div>' +
         '<div class="rail-article-body" id="railArticleBody"><div class="rail-empty">' + T('加载中…', 'Loading…') + '</div></div>' +
-        '<div class="comments rail-comments" id="railGiscusMount"></div></div>';
+        '<div class="comments rail-comments"><div class="comments-title">' + T('评论', 'Comments') + '</div><div id="railGiscusMount"></div></div></div>';
       var back = $('railBackBtn');
       if (back) back.onclick = function () { renderRightRail(); };
       try {
@@ -1042,7 +1042,7 @@
         '<img class="rail-photo" id="railPhotoImg" alt="">' +
         '<div class="rail-photo-title" id="railPhotoTitle"></div>' +
         '<div class="rail-photo-desc" id="railPhotoDesc"></div>' +
-        '<div class="comments rail-comments" id="railGiscusMount"></div></div>';
+        '<div class="comments rail-comments"><div class="comments-title">' + T('评论', 'Comments') + '</div><div id="railGiscusMount"></div></div></div>';
       var back = $('railBackBtn');
       if (back) back.onclick = function () { renderRightRail(); };
       var img = $('railPhotoImg');
@@ -1216,6 +1216,7 @@
       var sb = $('sidebar'); if (sb) sb.setAttribute('aria-label', T('页面导航', 'Page navigation'));
       var bn = $('bottomNav'); if (bn) bn.setAttribute('aria-label', T('页面导航', 'Page navigation'));
       var rr = $('rightRail'); if (rr) rr.setAttribute('aria-label', T('站点信息', 'Site info'));
+      var pc = $('photoCommentsTitle'); if (pc) pc.textContent = T('评论', 'Comments');
     }
 
     applyStaticI18n();

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import re
 import hmac
 import json
 import os
@@ -47,6 +48,7 @@ SCREENSHOT_DIR = DATA_DIR / "screenshots"
 RETENTION_DAYS = int(os.environ.get("MONITOR_RETENTION_DAYS", "90"))
 GISCUS_REPO = os.environ.get("MONITOR_GISCUS_REPO", "MCdianhei/cxm.qzz.io")
 GISCUS_REPO_ID = os.environ.get("MONITOR_GISCUS_REPO_ID", "R_kgDOWZvHqw")
+GISCUS_CATEGORY = os.environ.get("MONITOR_GISCUS_CATEGORY", "General")
 CF_API_TOKEN = os.environ.get("MONITOR_CF_API_TOKEN", "")
 CF_ACCOUNT_ID = os.environ.get("MONITOR_CF_ACCOUNT_ID", "08b060f8ec5289e26485b1c7323b9b07")
 CF_SITE_TAG = os.environ.get("MONITOR_CF_SITE_TAG", "08d5ab1339c940bd853982470f6863eb")
@@ -1235,9 +1237,11 @@ def _ai_translate_call(text: str) -> str | None:
                     "role": "system",
                     "content": (
                         "You are a precise Chinese-to-English translator for a personal website. "
-                        "Translate the user's Chinese text into natural, fluent English. Preserve Markdown "
-                        "formatting, headings, lists, links, inline code, placeholders and HTML tags exactly. "
-                        "Do not add explanations. Output only the translated text."
+                        "Translate the user's Chinese text into natural, fluent English. If the text contains no "
+                        "Chinese characters (for example a name, handle, URL, label like GitHub or a short English "
+                        "phrase), return it exactly unchanged. Preserve Markdown formatting, headings, lists, links, "
+                        "inline code, placeholders and HTML tags exactly. Do not add explanations. Output only the "
+                        "translated text."
                     ),
                 },
                 {"role": "user", "content": text},
@@ -1259,7 +1263,13 @@ def _ai_translate_call(text: str) -> str | None:
             data = json.loads(resp.read().decode("utf-8", errors="replace"))
         result = data.get("result") or {}
         if isinstance(result, dict):
-            out = result.get("translated_text") if "m2m100" in model else result.get("response")
+            if "m2m100" in model:
+                out = result.get("translated_text")
+            elif isinstance(result.get("choices"), list) and result["choices"]:
+                msg = (result["choices"][0] or {}).get("message") or {}
+                out = msg.get("content")
+            else:
+                out = result.get("response")
         else:
             out = result
         if not isinstance(out, str):
@@ -1327,6 +1337,8 @@ def _ai_translate_full(text: str) -> str | None:
 
 def _tr(entity_type: str, entity_id: int, field: str, text: str, lang: str) -> str:
     if not _is_en(lang) or not isinstance(text, str) or not text.strip():
+        return text
+    if not re.search(r"[\u4e00-\u9fff]", text):
         return text
     h = hashlib.sha256(text.encode("utf-8")).hexdigest()
     row = q1(
@@ -1901,12 +1913,12 @@ def public_comments_config() -> dict[str, Any]:
             data = json.loads(resp.read().decode("utf-8", errors="replace"))
         cats = data if isinstance(data, list) else (data.get("categories") if isinstance(data, dict) else None)
         if isinstance(cats, list) and cats:
-            cat = cats[0]
+            cat = next((c for c in cats if str(c.get("name", "")).lower() == GISCUS_CATEGORY.lower()), cats[0])
             cid = cat.get("id")
             if cid:
                 result.update(
                     {
-                        "category": cat.get("name") or "General",
+                        "category": cat.get("name") or GISCUS_CATEGORY,
                         "category_id": str(cid),
                         "ready": True,
                     }
