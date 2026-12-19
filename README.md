@@ -82,7 +82,9 @@ GET https://api.cxm.qzz.io/api/v1/public/summary
 - 静态文件属主 `www-data:www-data`，权限 `u=rwX,g=rX,o=rX`
 - 页面 CSS/JS 在服务器端设置 7 天缓存；改样式后浏览器不更新就强制刷新（Ctrl+F5）
 - 配色为粉/蓝/白；favicon 为跨旗配色 `/assets/favicon.svg`；控制台密码登录不变
-- 访问统计：Cloudflare Web Analytics（首页 `<head>` 里的 `beacon.min.js`，token 为 Cloudflare 该站点的 site_tag `08d5ab1339c940bd853982470f6863eb`；数据在 Cloudflare 面板 → Web Analytics 查看，不占香橙派资源）
+- 访问统计：Cloudflare Web Analytics（首页 `<head>` 里的 `beacon.min.js`，site_tag `08d5ab1339c940bd853982470f6863eb`）；介绍卡片展示近 7 天访问折线图，后端 `/api/v1/public/visits` 通过 Cloudflare GraphQL 读取（token 在香橙派 `.env` 的 `MONITOR_CF_API_TOKEN`，缓存 10 分钟）
+- 关于卡片右上角点赞：`GET/POST /api/v1/public/likes`，每 IP 每天限 20 次，匿名哈希记录 IP；带点赞动效与总数
+- 此刻卡片显示香橙派状态：`GET /api/v1/public/server-status`（运行时长、CPU 温度、负载、内存、磁盘，缓存 5 秒）
 - 根域名 `cxm.qzz.io` 目前由 DDNS 的 IPv6 直连回源，偶尔可能 522/超时；可在 Cloudflare Tunnel 增加 `cxm.qzz.io` → `http://localhost:80` 彻底稳定
 
 ## 同步修改

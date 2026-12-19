@@ -47,6 +47,9 @@ SCREENSHOT_DIR = DATA_DIR / "screenshots"
 RETENTION_DAYS = int(os.environ.get("MONITOR_RETENTION_DAYS", "90"))
 GISCUS_REPO = os.environ.get("MONITOR_GISCUS_REPO", "MCdianhei/cxm.qzz.io")
 GISCUS_REPO_ID = os.environ.get("MONITOR_GISCUS_REPO_ID", "R_kgDOWZvHqw")
+CF_API_TOKEN = os.environ.get("MONITOR_CF_API_TOKEN", "")
+CF_ACCOUNT_ID = os.environ.get("MONITOR_CF_ACCOUNT_ID", "08b060f8ec5289e26485b1c7323b9b07")
+CF_SITE_TAG = os.environ.get("MONITOR_CF_SITE_TAG", "08d5ab1339c940bd853982470f6863eb")
 SCREENSHOT_RETENTION_DAYS = int(os.environ.get("MONITOR_SCREENSHOT_RETENTION_DAYS", "30"))
 
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -65,6 +68,10 @@ _geo_cache: dict[str, tuple[float, dict[str, str]]] = {}
 _geo_lock = threading.Lock()
 _giscus_cache: dict[str, Any] = {"ts": 0.0, "data": None}
 _giscus_lock = threading.Lock()
+_visits_cache: dict[str, Any] = {"ts": 0.0, "days": 0, "data": None}
+_visits_lock = threading.Lock()
+_server_cache: dict[str, Any] = {"ts": 0.0, "data": None}
+_server_lock = threading.Lock()
 _ws_lock = asyncio.Lock()
 
 
@@ -196,6 +203,12 @@ def _init_schema(conn: sqlite3.Connection) -> None:
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS likes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ip_hash TEXT NOT NULL,
+            day TEXT NOT NULL,
+            created_at REAL NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS posts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL,
@@ -220,6 +233,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_usage_device_ts ON usage_events(device_id, ts DESC);
         CREATE INDEX IF NOT EXISTS idx_heartbeats_device_ts ON heartbeats(device_id, ts DESC);
         CREATE INDEX IF NOT EXISTS idx_screenshots_device_ts ON screenshots(device_id, ts DESC);
+        CREATE INDEX IF NOT EXISTS idx_likes_ip_day ON likes(ip_hash, day);
         """
     )
     cols = [r[1] for r in conn.execute("PRAGMA table_info(heartbeats)").fetchall()]
@@ -1737,6 +1751,175 @@ def admin_rail_put(payload: RailIn) -> dict[str, Any]:
         )
         conn.commit()
     return {"ok": True, "rail": data}
+
+
+# ---------------------------------------------------------------------------
+# Public likes / visits / server status
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/v1/public/likes")
+def public_likes() -> dict[str, Any]:
+    row = q1("SELECT COUNT(*) AS c FROM likes")
+    return {"total": int(row["c"]) if row else 0}
+
+
+@app.post("/api/v1/public/likes")
+def public_like_create(request: Request) -> dict[str, Any]:
+    ip = _client_ip(request)
+    ip_hash = hashlib.sha256(("home-monitor-like|" + ip).encode("utf-8")).hexdigest()[:32]
+    day = time.strftime("%Y-%m-%d", time.localtime())
+    row = q1("SELECT COUNT(*) AS c FROM likes WHERE ip_hash=? AND day=?", (ip_hash, day))
+    used = int(row["c"]) if row else 0
+    if used >= 20:
+        raise HTTPException(429, "今天的点赞次数已用完，明天再来吧")
+    execute("INSERT INTO likes(ip_hash, day, created_at) VALUES(?,?,?)", (ip_hash, day, now()))
+    total = q1("SELECT COUNT(*) AS c FROM likes")
+    return {"ok": True, "total": int(total["c"]) if total else 0, "liked_today": used + 1, "remaining": 19 - used}
+
+
+@app.get("/api/v1/public/visits")
+def public_visits(days: int = Query(default=7, ge=1, le=31)) -> dict[str, Any]:
+    if not CF_API_TOKEN:
+        return {"ready": False, "days": days, "points": [], "total_visits": 0, "total_pageviews": 0}
+    with _visits_lock:
+        cached = _visits_cache.get("data")
+        if cached is not None and _visits_cache.get("days") == days and now() - float(_visits_cache.get("ts", 0)) < 600:
+            return cached
+    query = """query($accountTag:String!,$siteTag:String!,$since:Time!,$until:Time!){
+      viewer { accounts(filter:{accountTag:$accountTag}) {
+        rumPageloadEventsAdaptiveGroups(limit:100, filter:{siteTag:$siteTag, datetime_geq:$since, datetime_leq:$until}) {
+          count
+          sum { visits }
+          dimensions { date }
+        }
+      }}
+    }"""
+    end_ts = now()
+    payload = {
+        "query": query,
+        "variables": {
+            "accountTag": CF_ACCOUNT_ID,
+            "siteTag": CF_SITE_TAG,
+            "since": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(end_ts - (days - 1) * 86400)),
+            "until": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(end_ts)),
+        },
+    }
+    result: dict[str, Any] = {"ready": False, "days": days, "points": [], "total_visits": 0, "total_pageviews": 0}
+    try:
+        req = urllib.request.Request(
+            "https://api.cloudflare.com/client/v4/graphql",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": "Bearer " + CF_API_TOKEN,
+                "Content-Type": "application/json",
+                "User-Agent": "home-monitor/1.0",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15, context=_public_ssl) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        groups = (((data.get("data") or {}).get("viewer") or {}).get("accounts") or [{}])[0].get("rumPageloadEventsAdaptiveGroups") or []
+        by_date: dict[str, dict[str, int]] = {}
+        for g in groups:
+            d = str((g.get("dimensions") or {}).get("date") or "")
+            if not d:
+                continue
+            by_date[d] = {
+                "pageviews": int(g.get("count") or 0),
+                "visits": int(((g.get("sum") or {}).get("visits")) or 0),
+            }
+        points = []
+        end_date = time.gmtime(end_ts)
+        for i in range(days - 1, -1, -1):
+            d = time.strftime("%Y-%m-%d", time.gmtime(end_ts - i * 86400))
+            rec = by_date.get(d, {"pageviews": 0, "visits": 0})
+            points.append({"date": d, "visits": rec["visits"], "pageviews": rec["pageviews"]})
+        result = {
+            "ready": True,
+            "days": days,
+            "points": points,
+            "total_visits": sum(p["visits"] for p in points),
+            "total_pageviews": sum(p["pageviews"] for p in points),
+        }
+        with _visits_lock:
+            _visits_cache.update({"ts": now(), "days": days, "data": result})
+    except Exception:
+        pass
+    return result
+
+
+@app.get("/api/v1/public/server-status")
+def public_server_status() -> dict[str, Any]:
+    with _server_lock:
+        if _server_cache.get("data") is not None and now() - float(_server_cache.get("ts", 0)) < 5:
+            return _server_cache["data"]
+    result: dict[str, Any] = {
+        "uptime_sec": None,
+        "load1": None,
+        "load5": None,
+        "load15": None,
+        "cpu_temp_c": None,
+        "cores": os.cpu_count(),
+        "mem_total_mb": None,
+        "mem_used_mb": None,
+        "mem_percent": None,
+        "disk_total_gb": None,
+        "disk_used_gb": None,
+        "disk_percent": None,
+    }
+    try:
+        with open("/proc/uptime", "r") as f:
+            result["uptime_sec"] = int(float(f.read().split()[0]))
+    except Exception:
+        pass
+    try:
+        with open("/proc/loadavg", "r") as f:
+            parts = f.read().split()
+            result["load1"], result["load5"], result["load15"] = float(parts[0]), float(parts[1]), float(parts[2])
+    except Exception:
+        pass
+    try:
+        import glob as _glob
+        for path in sorted(_glob.glob("/sys/class/thermal/thermal_zone*/temp")):
+            try:
+                raw = int(open(path).read().strip())
+                temp = raw / 1000.0 if raw > 1000 else float(raw)
+                if -20 < temp < 150:
+                    result["cpu_temp_c"] = round(temp, 1)
+                    break
+            except Exception:
+                continue
+    except Exception:
+        pass
+    try:
+        mem: dict[str, int] = {}
+        with open("/proc/meminfo", "r") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 2 and parts[0].rstrip(":") in ("MemTotal", "MemAvailable"):
+                    mem[parts[0].rstrip(":")] = int(parts[1])
+        if "MemTotal" in mem and "MemAvailable" in mem:
+            total = mem["MemTotal"]
+            used = max(0, total - mem["MemAvailable"])
+            result["mem_total_mb"] = round(total / 1024, 1)
+            result["mem_used_mb"] = round(used / 1024, 1)
+            result["mem_percent"] = round(used * 100.0 / total, 1) if total else None
+    except Exception:
+        pass
+    try:
+        st = os.statvfs("/")
+        total_b = st.f_blocks * st.f_frsize
+        free_b = st.f_bfree * st.f_frsize
+        used_b = total_b - free_b
+        result["disk_total_gb"] = round(total_b / (1024 ** 3), 1)
+        result["disk_used_gb"] = round(used_b / (1024 ** 3), 1)
+        result["disk_percent"] = round(used_b * 100.0 / total_b, 1) if total_b else None
+    except Exception:
+        pass
+    with _server_lock:
+        _server_cache.update({"ts": now(), "data": result})
+    return result
 
 
 @app.get("/health")

@@ -665,3 +665,65 @@ textarea.field { min-height: 98px; resize: none; line-height: 1.65; }
   .article-panel { padding: 12px 16px 34px; border-radius: 0; }
   .photo-page { padding: 10px 14px 34px; }
 }
+
+/* like button */
+.like-widget {
+  position:absolute; top:18px; right:18px; z-index:3;
+  display:flex; flex-direction:column; align-items:center; gap:1px;
+  min-width:44px; padding:7px 8px 5px;
+  border:1px solid #f1e3ef; border-radius:14px;
+  background:rgba(255,255,255,.88);
+  color:#e07aa6; cursor:pointer;
+  box-shadow:0 5px 14px rgba(180,120,160,.12);
+  transition:transform .15s, box-shadow .15s, border-color .15s;
+  -webkit-tap-highlight-color:transparent;
+}
+.like-widget:hover { transform:translateY(-1px); border-color:#ecc9df; box-shadow:0 8px 18px rgba(180,120,160,.18); }
+.like-widget:active { transform:scale(.96); }
+.like-icon { width:23px; height:23px; display:block; transform-origin:center; }
+.like-icon svg { width:100%; height:100%; display:block; fill:currentColor; }
+.like-count { font-size:11px; font-weight:700; line-height:1; color:#5f6377; min-width:16px; text-align:center; }
+.like-widget.liked .like-icon { animation:likePop .55s cubic-bezier(.2,1.6,.4,1); }
+.like-widget.liked .like-count { animation:countBump .45s ease-out; }
+@keyframes likePop { 0%{transform:scale(1)} 40%{transform:scale(1.45) rotate(-8deg)} 100%{transform:scale(1)} }
+@keyframes countBump { 0%{transform:scale(1)} 45%{transform:scale(1.3); color:#d65b93} 100%{transform:scale(1)} }
+.like-widget.shake { animation:likeShake .36s ease-in-out; }
+@keyframes likeShake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-3px)} 75%{transform:translateX(3px)} }
+.like-float {
+  position:absolute; top:4px; pointer-events:none; color:#e07aa6;
+  animation:likeFloat .95s ease-out forwards; font-weight:700;
+}
+@keyframes likeFloat {
+  0% { opacity:0; transform:translateY(6px) scale(.7); }
+  20% { opacity:1; }
+  100% { opacity:0; transform:translateY(-30px) scale(1.15) rotate(12deg); }
+}
+
+/* visits chart in intro */
+.visit-box {
+  margin-top:15px; padding:10px 12px 6px;
+  background:linear-gradient(180deg,#fbf9fe,#f6f3fb);
+  border:1px solid #ece7f4; border-radius:16px;
+}
+.visit-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:2px; }
+.visit-title { font-size:10.5px; font-weight:700; letter-spacing:1.2px; color:#8d8fa8; }
+.visit-total { font-size:10.5px; color:#a0a3b5; }
+.visit-box svg { display:block; width:100%; height:auto; }
+
+/* server status in status card */
+.server-box { margin-top:10px; padding-top:9px; border-top:1px dashed #ebe6f1; }
+.server-head { display:flex; align-items:center; gap:6px; font-size:10.5px; color:#7b7f95; margin-bottom:6px; }
+.server-dot { width:7px; height:7px; border-radius:50%; background:#2eb67d; box-shadow:0 0 0 3px rgba(46,182,125,.14); flex:0 0 auto; }
+.server-name { font-weight:700; color:#5f6377; }
+.server-up { margin-left:auto; font-size:10px; color:#a0a3b5; }
+.server-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+.srv {
+  display:flex; flex-direction:column; gap:1px; min-width:0;
+  background:#faf8fc; border:1px solid #eee9f4; border-radius:10px; padding:6px 7px;
+}
+.srv-k { font-size:9.5px; color:#a0a3b5; white-space:nowrap; }
+.srv-v { font-size:12px; font-weight:700; color:#3a3f52; white-space:nowrap; }
+@media (max-width: 420px) {
+  .server-grid { grid-template-columns:repeat(2,1fr); }
+  .like-widget { top:14px; right:14px; }
+}

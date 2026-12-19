@@ -220,7 +220,11 @@
         top +
         '<h1>' + textLines(card.heading || card.title) + '</h1>' +
         paragraphs(card.body) +
-        (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' : '')
+        (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
+        '<div class="visit-box" id="visitBox">' +
+          '<div class="visit-head"><span class="visit-title">网站访问</span><span class="visit-total" id="visitTotal">—</span></div>' +
+          '<svg id="visitChart" viewBox="0 0 420 118" role="img" aria-label="网站访问折线图"></svg>' +
+        '</div>'
       );
     }
 
@@ -243,7 +247,16 @@
         '</div>' +
         '<div class="map-box"><div id="statusMap"></div></div>' +
         '<p class="map-note">' + esc(card.body || '') + '</p>' +
-        '<p class="updated" data-st="updated">—</p>'
+        '<p class="updated" data-st="updated">—</p>' +
+        '<div class="server-box" id="serverBox">' +
+          '<div class="server-head"><span class="server-dot"></span><span class="server-name">香橙派 Zero2</span><span class="server-up" data-srv="uptime">—</span></div>' +
+          '<div class="server-grid">' +
+            '<div class="srv"><span class="srv-k">CPU 温度</span><span class="srv-v" data-srv="temp">—</span></div>' +
+            '<div class="srv"><span class="srv-k">负载</span><span class="srv-v" data-srv="load">—</span></div>' +
+            '<div class="srv"><span class="srv-k">内存</span><span class="srv-v" data-srv="mem">—</span></div>' +
+            '<div class="srv"><span class="srv-k">磁盘</span><span class="srv-v" data-srv="disk">—</span></div>' +
+          '</div>' +
+        '</div>'
       );
     }
 
@@ -278,6 +291,10 @@
           '<img src="' + esc(img.src) + '" alt="' + esc(img.label || '') + '" loading="lazy"><span>' + esc(img.label || '') + '</span></button>';
       }).join('');
       return cardShell(card,
+        '<button type="button" class="like-widget" id="likeBtn" aria-label="点赞">' +
+          '<span class="like-icon" id="likeIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>' +
+          '<span class="like-count" id="likeCount">0</span>' +
+        '</button>' +
         '<h2>' + esc(card.heading || card.title) + '</h2>' +
         paragraphs(card.body) +
         (rows ? '<div class="social">' + rows + '</div>' : '') +
@@ -339,6 +356,133 @@
         paragraphs(card.body) +
         '<div id="photoGrid" class="photo-grid" data-album="' + esc((card.data && card.data.album) || '') + '"><div class="msg-empty">加载中…</div></div>'
       );
+    }
+
+    function drawVisitChart(d) {
+      var svg = $('visitChart');
+      var totalEl = $('visitTotal');
+      if (!svg) return;
+      var pts = Array.isArray(d.points) ? d.points : [];
+      if (!d.ready || !pts.length) {
+        svg.innerHTML = '<text x="210" y="62" text-anchor="middle" font-size="11" fill="#a0a3b5">暂无访问数据</text>';
+        if (totalEl) totalEl.textContent = '';
+        return;
+      }
+      if (totalEl) totalEl.textContent = '近 ' + pts.length + ' 天 · ' + d.total_visits + ' 次访问';
+      var W = 420, H = 118, L = 26, R = 12, T = 12, B = 24;
+      var n = pts.length;
+      var maxV = 1;
+      pts.forEach(function (p) { maxV = Math.max(maxV, Number(p.visits) || 0); });
+      var x = function (i) { return n === 1 ? (L + (W - L - R) / 2) : (L + (W - L - R) * i / (n - 1)); };
+      var y = function (v) { return T + (H - T - B) * (1 - Math.max(0, Number(v) || 0) / maxV); };
+      var parts = [];
+      parts.push('<defs><linearGradient id="visitFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7f9ee8" stop-opacity="0.22"/><stop offset="1" stop-color="#7f9ee8" stop-opacity="0"/></linearGradient></defs>');
+      [0, 0.5, 1].forEach(function (f) {
+        var v = Math.round(maxV * f);
+        var yy = y(v).toFixed(1);
+        parts.push('<line x1="' + L + '" y1="' + yy + '" x2="' + (W - R) + '" y2="' + yy + '" stroke="#ece8f4" stroke-width="1"/>');
+        parts.push('<text x="' + (L - 5) + '" y="' + (Number(yy) + 3).toFixed(1) + '" text-anchor="end" font-size="8.5" fill="#b0b3c4">' + v + '</text>');
+      });
+      var lineD = pts.map(function (p, i) { return (i === 0 ? 'M' : 'L') + x(i).toFixed(1) + ' ' + y(p.visits).toFixed(1); }).join(' ');
+      var areaD = lineD + ' L' + x(n - 1).toFixed(1) + ' ' + y(0).toFixed(1) + ' L' + x(0).toFixed(1) + ' ' + y(0).toFixed(1) + ' Z';
+      parts.push('<path d="' + areaD + '" fill="url(#visitFill)" stroke="none"/>');
+      parts.push('<path d="' + lineD + '" fill="none" stroke="#6d8fd8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>');
+      pts.forEach(function (p, i) {
+        var cx = x(i).toFixed(1), cy = y(p.visits).toFixed(1);
+        var last = i === n - 1;
+        parts.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + (last ? 4 : 2.6) + '" fill="' + (last ? '#e88ab5' : '#ffffff') + '" stroke="' + (last ? '#ffffff' : '#6d8fd8') + '" stroke-width="1.6"/>');
+        parts.push('<text x="' + cx + '" y="' + (H - 7) + '" text-anchor="middle" font-size="8" fill="#b0b3c4">' + esc(String(p.date || '').slice(5)) + '</text>');
+      });
+      svg.innerHTML = parts.join('');
+    }
+
+    function loadVisits() {
+      fetch(API_BASE + '/api/v1/public/visits?days=7', { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
+        .then(drawVisitChart)
+        .catch(function () {
+          var svg = $('visitChart');
+          if (svg) svg.innerHTML = '<text x="210" y="62" text-anchor="middle" font-size="11" fill="#a0a3b5">暂无访问数据</text>';
+        });
+    }
+
+    function loadLikes() {
+      fetch(API_BASE + '/api/v1/public/likes', { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { var c = $('likeCount'); if (c && typeof d.total === 'number') c.textContent = String(d.total); })
+        .catch(function () {});
+    }
+
+    function bindLikeWidget() {
+      var btn = $('likeBtn');
+      if (!btn) return;
+      var countEl = $('likeCount');
+      btn.addEventListener('click', function () {
+        if (btn.dataset.busy === '1') return;
+        btn.dataset.busy = '1';
+        fetch(API_BASE + '/api/v1/public/likes', { method: 'POST' })
+          .then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (d) {
+              if (!r.ok) { var err = new Error((d && d.detail) || 'failed'); err.status = r.status; throw err; }
+              return d;
+            });
+          })
+          .then(function (d) {
+            if (countEl && typeof d.total === 'number') countEl.textContent = String(d.total);
+            btn.classList.remove('liked');
+            void btn.offsetWidth;
+            btn.classList.add('liked');
+            for (var i = 0; i < 4; i++) {
+              var h = document.createElement('span');
+              h.className = 'like-float';
+              h.textContent = '♥';
+              h.style.left = (8 + Math.random() * 22) + 'px';
+              h.style.animationDelay = (i * 60) + 'ms';
+              h.style.fontSize = (11 + Math.random() * 6) + 'px';
+              btn.appendChild(h);
+              (function (el) { setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1000); })(h);
+            }
+            setTimeout(function () { btn.classList.remove('liked'); }, 650);
+          })
+          .catch(function (e) {
+            btn.classList.remove('shake');
+            void btn.offsetWidth;
+            btn.classList.add('shake');
+            setTimeout(function () { btn.classList.remove('shake'); }, 400);
+          })
+          .finally(function () { btn.dataset.busy = ''; });
+      });
+      loadLikes();
+    }
+
+    function formatUptime(sec) {
+      if (sec == null) return '—';
+      var s = Math.max(0, Math.floor(Number(sec)));
+      var d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+      if (d > 0) return '运行 ' + d + '天' + h + '小时';
+      if (h > 0) return '运行 ' + h + '小时' + m + '分';
+      return '运行 ' + m + '分';
+    }
+
+    function renderServerStatus(d) {
+      function setSrv(k, text) {
+        var el = document.querySelector('[data-srv="' + k + '"]');
+        if (el) el.textContent = text;
+      }
+      setSrv('uptime', formatUptime(d.uptime_sec));
+      setSrv('temp', d.cpu_temp_c != null ? (Number(d.cpu_temp_c).toFixed(1) + '°C') : '—');
+      setSrv('load', d.load1 != null ? Number(d.load1).toFixed(2) : '—');
+      setSrv('mem', d.mem_percent != null ? (Number(d.mem_percent).toFixed(0) + '%') : '—');
+      setSrv('disk', d.disk_percent != null ? (Number(d.disk_percent).toFixed(0) + '%') : '—');
+      var box = $('serverBox');
+      if (box && d.mem_used_mb != null) box.title = '内存 ' + d.mem_used_mb + '/' + d.mem_total_mb + ' MB · 磁盘 ' + d.disk_used_gb + '/' + d.disk_total_gb + ' GB';
+    }
+
+    function refreshServerStatus() {
+      fetch(API_BASE + '/api/v1/public/server-status', { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
+        .then(renderServerStatus)
+        .catch(function () {});
     }
 
     function renderCardBody(card) {
@@ -718,6 +862,8 @@
       if (card.type === 'ask') bindAsk();
       if (card.type === 'guestbook') bindGuestbook();
       if (card.type === 'qa') loadQa();
+      if (card.type === 'intro') loadVisits();
+      if (card.type === 'profile') bindLikeWidget();
       if (card.type === 'posts') loadPosts();
       if (card.type === 'gallery') loadPhotosPublic((card.data && card.data.album) || '');
       // profile actions: modal images and copy buttons
@@ -935,6 +1081,7 @@
           }
           if (statusMap) statusMap.invalidateSize();
           refreshSummary(true);
+          refreshServerStatus();
         });
       } else if (card.type === 'guestbook') {
         loadMessages();
@@ -974,7 +1121,9 @@
         });
       }
       refreshSummary(true);
+      refreshServerStatus();
       setInterval(refreshSummary, 60000);
+      setInterval(refreshServerStatus, 60000);
       setInterval(function () {
         var card = CARDS[current];
         if (card && card.type === 'guestbook') loadMessages();
