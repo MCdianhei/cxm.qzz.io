@@ -767,7 +767,10 @@
       data = data || {};
       if (type === 'intro') {
         const tags = Array.isArray(data.tags) ? data.tags.join(', ') : '';
-        extra.innerHTML = '<label>标签（逗号分隔）<input id="cardTags" class="m-input" value="' + esc(tags) + '"></label>';
+        const birthday = data.birthday || '';
+        extra.innerHTML =
+          '<label>标签（逗号分隔）<input id="cardTags" class="m-input" value="' + esc(tags) + '"></label>' +
+          '<label>生日（可选，显示在介绍卡片）<input id="cardBirthday" class="m-input" maxlength="30" value="' + esc(birthday) + '" placeholder="2011-10-12"></label>';
       } else if (type === 'profile') {
         const items = Array.isArray(data.items)
           ? data.items.map(i => [i.label || '', i.value || '', i.action || ''].join(' | ')).join('\n') : '';
@@ -863,6 +866,8 @@
       if (type === 'intro') {
         const tagsEl = $('cardTags');
         data.tags = (tagsEl ? tagsEl.value : '').split(/[,，]/).map(s => s.trim()).filter(Boolean);
+        const bEl = $('cardBirthday');
+        data.birthday = bEl ? bEl.value.trim() : '';
       } else if (type === 'profile') {
         const itemsEl = $('cardItems');
         const imagesEl = $('cardImages');

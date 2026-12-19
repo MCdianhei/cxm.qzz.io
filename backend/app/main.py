@@ -246,7 +246,6 @@ def _seed_default_site_cards(conn: sqlite3.Connection) -> None:
     ts = now()
     profile_data = {
         "items": [
-            {"label": "生日", "value": "2011-10-12", "action": ""},
             {"label": "证书", "value": "NCRE 三级 · Linux 应用与开发技术", "action": "cert:/assets/cert/ncre-redacted.jpg", "hint": "查看"},
             {"label": "Telegram", "value": "@MCdianhei", "action": "https://t.me/MCdianhei"},
             {"label": "Email", "value": "mcdianhei@qq.com", "action": "mailto:mcdianhei@qq.com"},
@@ -260,7 +259,7 @@ def _seed_default_site_cards(conn: sqlite3.Connection) -> None:
         ],
     }
     cards = [
-        ("介绍", "intro", "HELLO", "你好，我是\nMCdianhei。", "这里记录一些服务器、网络和日常折腾中的技巧与经验。写得很慢，但尽量写清楚。", {"tags": ["自托管", "Linux", "网络", "小工具"]}, 0),
+        ("介绍", "intro", "HELLO", "你好，我是\nMCdianhei。", "这里记录一些服务器、网络和日常折腾中的技巧与经验。写得很慢，但尽量写清楚。", {"tags": ["自托管", "Linux", "网络", "小工具"], "birthday": "2011-10-12"}, 0),
         ("此刻", "status", "NOW", "此刻", "仅展示城市级位置与约 20km 范围，不公开精确坐标。", {}, 1),
         ("文章", "posts", "BLOG", "文章", "随手写的一些笔记和碎碎念。", {}, 2),
         ("关于", "profile", "ABOUT", "关于", "平时喜欢研究自托管服务、Linux 和网络上的各种小工具，偶尔把踩过的坑整理成笔记。这个站点是一个安静的角落，不追热点，也不做推荐。", profile_data, 3),

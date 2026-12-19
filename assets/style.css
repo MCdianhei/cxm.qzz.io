@@ -508,3 +508,53 @@ textarea.field { min-height: 98px; resize: none; line-height: 1.65; }
 #photoGiscus .giscus-note { margin-top: 2px; }
 
 .brand-logo { width: 28px; height: 28px; border-radius: 8px; display: block; box-shadow: 0 3px 10px rgba(120, 110, 180, 0.18); }
+
+/* logo placements, intro birthday, desktop right rail */
+.brand-logo { width: 30px; height: 30px; }
+.foot-brand { display:inline-flex; align-items:center; gap:7px; }
+.foot-logo { width:18px; height:18px; border-radius:5px; display:block; }
+.intro-top { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; }
+.intro-logo { width:46px; height:46px; border-radius:13px; display:block; box-shadow:0 8px 20px rgba(120,110,180,.18); }
+.intro-birthday { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:#5f6377; background:#fff; border:1px solid #ebe5f3; border-radius:999px; padding:5px 11px; font-weight:600; box-shadow:0 3px 10px rgba(120,100,150,.06); }
+.intro-birthday span { color:var(--soft); font-weight:500; }
+.right-rail { display:none; }
+@media (min-width: 1040px) {
+  .layout { max-width: 1120px; gap: 24px; }
+  .sidebar { width: 190px; flex: 0 0 190px; }
+  .stage { flex: 0 1 470px; }
+  .right-rail {
+    display: flex; flex-direction: column; gap: 12px;
+    width: 250px; flex: 0 0 250px;
+    position: sticky; top: 22px;
+  }
+  .rail-card {
+    background: linear-gradient(180deg, rgba(255,255,255,.9), rgba(255,255,255,.74));
+    border: 1px solid rgba(255,255,255,.95);
+    border-radius: 20px; padding: 14px;
+    box-shadow: 0 16px 40px rgba(86,72,120,.09), inset 0 1px 0 rgba(255,255,255,.9);
+  }
+  .rail-head { display:flex; align-items:center; gap:10px; }
+  .rail-logo { width:44px; height:44px; border-radius:13px; display:block; box-shadow:0 5px 14px rgba(120,110,180,.18); flex:0 0 44px; }
+  .rail-name { font-size:15px; font-weight:800; color:var(--ink); line-height:1.3; }
+  .rail-sub { font-size:9.5px; letter-spacing:1.4px; color:var(--soft); font-weight:600; }
+  .rail-bio { margin:10px 0 10px; font-size:12px; color:var(--muted); line-height:1.65; }
+  .rail-links { display:flex; flex-direction:column; gap:5px; }
+  .rail-links a {
+    display:flex; justify-content:space-between; align-items:center; gap:8px;
+    padding:6px 9px; border-radius:10px; background:#faf8fc; border:1px solid #efeaf5;
+    font-size:11.5px; color:#5f6377; text-decoration:none; transition:border-color .15s, background .15s;
+  }
+  .rail-links a:hover { border-color:#e1d2ea; background:#fff; text-decoration:none; }
+  .rail-link-val { color:var(--soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:135px; }
+  .rail-title { font-size:10.5px; font-weight:700; letter-spacing:1.3px; color:var(--soft); margin-bottom:6px; }
+  .rail-posts { display:flex; flex-direction:column; gap:2px; }
+  .rail-post {
+    display:flex; flex-direction:column; gap:2px; width:100%; text-align:left;
+    background:transparent; border:0; border-radius:10px; padding:7px 8px;
+    cursor:pointer; color:var(--ink); font:inherit; transition:background .15s;
+  }
+  .rail-post:hover { background:#fff; }
+  .rail-post-title { font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rail-post-date { font-size:10px; color:var(--soft); }
+  .rail-empty { font-size:12px; color:var(--soft); padding:4px 2px; }
+}

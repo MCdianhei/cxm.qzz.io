@@ -25,12 +25,13 @@
         </div>
       </div>
     </main>
+    <aside class="right-rail" id="rightRail" aria-label="站点信息"></aside>
   </div>
 
   <nav class="bottom-nav" id="bottomNav" aria-label="页面导航"></nav>
 
   <footer class="site-foot">
-    <span>&copy; 2026 MCdianhei</span>
+    <span class="foot-brand"><img class="foot-logo" src="/assets/logo.svg" alt="" aria-hidden="true">&copy; 2026 MCdianhei</span>
   </footer>
 
   <div class="modal" id="modal" hidden>
@@ -196,7 +197,13 @@
 
     function renderIntro(card) {
       var tags = (card.data && Array.isArray(card.data.tags)) ? card.data.tags : [];
+      var birthday = (card.data && card.data.birthday) ? String(card.data.birthday) : '';
+      var top = '<div class="intro-top">' +
+        '<img class="intro-logo" src="/assets/logo.svg" alt="MCdianhei logo">' +
+        (birthday ? '<span class="intro-birthday"><span>生日</span>' + esc(birthday) + '</span>' : '') +
+        '</div>';
       return cardShell(card,
+        top +
         '<h1>' + textLines(card.heading || card.title) + '</h1>' +
         paragraphs(card.body) +
         (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' : '')
@@ -716,6 +723,51 @@
       });
     }
 
+    // ---------------- desktop right rail ----------------
+    function renderRightRail() {
+      var rail = $('rightRail');
+      if (!rail) return;
+      var intro = CARDS.find(function (c) { return c.type === 'intro'; });
+      var profile = CARDS.find(function (c) { return c.type === 'profile'; });
+      var links = [];
+      if (profile && profile.data && Array.isArray(profile.data.items)) {
+        profile.data.items.forEach(function (it) {
+          var action = String(it.action || '').trim();
+          if (/^https?:\/\//i.test(action) || /^mailto:/i.test(action)) {
+            links.push({ label: it.label || '', value: it.value || '', action: action });
+          }
+        });
+      }
+      var bio = intro ? intro.body : '';
+      var html = '<div class="rail-card">' +
+        '<div class="rail-head"><img class="rail-logo" src="/assets/logo.svg" alt="MCdianhei logo"><div><div class="rail-name">MCdianhei</div><div class="rail-sub">PERSONAL SITE</div></div></div>' +
+        (bio ? '<p class="rail-bio">' + textLines(bio) + '</p>' : '') +
+        (links.length ? '<div class="rail-links">' + links.map(function (l) {
+          return '<a href="' + esc(l.action) + '"' + (/^https?:/i.test(l.action) ? ' target="_blank" rel="noopener"' : '') + '>' +
+            '<span>' + esc(l.label) + '</span><span class="rail-link-val">' + esc(l.value) + '</span></a>';
+        }).join('') + '</div>' : '') +
+        '</div>' +
+        '<div class="rail-card"><div class="rail-title">最近文章</div><div id="railPosts" class="rail-posts"><div class="rail-empty">加载中…</div></div></div>';
+      rail.innerHTML = html;
+      fetch(API_BASE + '/api/v1/public/posts?limit=5', { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
+        .then(function (d) {
+          var ps = Array.isArray(d.posts) ? d.posts : [];
+          var box = $('railPosts');
+          if (!box) return;
+          if (!ps.length) { box.innerHTML = '<div class="rail-empty">还没有文章</div>'; return; }
+          box.innerHTML = ps.map(function (p) {
+            return '<button type="button" class="rail-post" data-slug="' + esc(p.slug) + '">' +
+              '<span class="rail-post-title">' + esc(p.title) + '</span>' +
+              '<span class="rail-post-date">' + fmtTime(p.published_at || p.created_at) + '</span></button>';
+          }).join('');
+          box.querySelectorAll('.rail-post').forEach(function (b) {
+            b.addEventListener('click', function () { openArticle(b.getAttribute('data-slug')); });
+          });
+        })
+        .catch(function () { var box = $('railPosts'); if (box) box.innerHTML = '<div class="rail-empty">文章加载失败</div>'; });
+    }
+
     // ---------------- navigation ----------------
     function renderNav() {
       sidebar.innerHTML = '<div class="side-heading">NAVIGATION</div>' + CARDS.map(function (c, i) {
@@ -789,6 +841,7 @@
       }).join('');
       current = 0;
       renderNav();
+      renderRightRail();
       viewport.querySelectorAll('.card').forEach(function (el, i) {
         bindCardExtras(el, CARDS[i]);
       });
