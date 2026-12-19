@@ -6,6 +6,8 @@
   <title>MCdianhei</title>
   <meta name="description" content="MCdianhei 的个人站点，记录一些技巧、折腾和经验。">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="alternate" hreflang="zh-CN" href="https://cxm.qzz.io/">
+  <link rel="alternate" hreflang="en" href="https://cxm.qzz.io/en/">
   <link rel="stylesheet" href="/assets/vendor/leaflet.css">
   <link rel="stylesheet" href="/assets/style.css">
   <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"08d5ab1339c940bd853982470f6863eb"}'></script>
@@ -13,7 +15,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="/"><img class="brand-logo" src="/assets/logo.svg" alt="" aria-hidden="true">MCdianhei</a>
-    <div class="top-right"><span class="top-note" id="topNote">个人站点</span><a class="lang-switch" id="langSwitch" href="https://en.cxm.qzz.io/">EN</a></div>
+    <div class="top-right"><span class="top-note" id="topNote">个人站点</span><a class="lang-switch" id="langSwitch" href="/en/">EN</a></div>
   </header>
 
   <div class="layout">
@@ -74,7 +76,7 @@
   <script>
   (function () {
     var API_BASE = 'https://api.cxm.qzz.io';
-    var LANG = (location.hostname || '').toLowerCase().indexOf('en.') === 0 ? 'en' : 'zh';
+    var LANG = /^\/en(\/|$)/.test((location.pathname || '/').toLowerCase()) ? 'en' : 'zh';
     function T(zh, en) { return LANG === 'en' ? en : zh; }
     var API_SITE = API_BASE + '/api/v1/public/site?lang=' + LANG;
     var API_SUMMARY = API_BASE + '/api/v1/public/summary';
@@ -1201,7 +1203,7 @@
       var ls = $('langSwitch');
       if (ls) {
         ls.textContent = LANG === 'en' ? '中文' : 'EN';
-        ls.href = LANG === 'en' ? 'https://cxm.qzz.io/' : 'https://en.cxm.qzz.io/';
+        ls.href = LANG === 'en' ? '/' : '/en/';
         ls.setAttribute('aria-label', LANG === 'en' ? '切换到中文' : 'Switch to English');
       }
       var tn = $('topNote'); if (tn) tn.textContent = T('个人站点', 'Personal site');

@@ -51,6 +51,8 @@ CF_API_TOKEN = os.environ.get("MONITOR_CF_API_TOKEN", "")
 CF_ACCOUNT_ID = os.environ.get("MONITOR_CF_ACCOUNT_ID", "08b060f8ec5289e26485b1c7323b9b07")
 CF_SITE_TAG = os.environ.get("MONITOR_CF_SITE_TAG", "08d5ab1339c940bd853982470f6863eb")
 CF_AI_TOKEN = os.environ.get("MONITOR_CF_AI_TOKEN", "")
+CF_API_KEY = os.environ.get("MONITOR_CF_API_KEY", "")
+CF_AUTH_EMAIL = os.environ.get("MONITOR_CF_AUTH_EMAIL", "")
 CF_AI_MODEL = os.environ.get("MONITOR_CF_AI_MODEL", "@cf/meta/llama-3.1-8b-instruct")
 SCREENSHOT_RETENTION_DAYS = int(os.environ.get("MONITOR_SCREENSHOT_RETENTION_DAYS", "30"))
 
@@ -1211,8 +1213,17 @@ def _is_en(lang: str) -> bool:
     return str(lang or "").lower().startswith("en")
 
 
+def _cf_ai_headers() -> dict[str, str] | None:
+    if CF_AI_TOKEN:
+        return {"Authorization": "Bearer " + CF_AI_TOKEN}
+    if CF_API_KEY and CF_AUTH_EMAIL:
+        return {"X-Auth-Email": CF_AUTH_EMAIL, "X-Auth-Key": CF_API_KEY}
+    return None
+
+
 def _ai_translate_call(text: str) -> str | None:
-    if not CF_AI_TOKEN or not text.strip():
+    headers = _cf_ai_headers()
+    if not headers or not text.strip():
         return None
     model = CF_AI_MODEL
     if "m2m100" in model:
@@ -1238,7 +1249,7 @@ def _ai_translate_call(text: str) -> str | None:
             f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/{model}",
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers={
-                "Authorization": "Bearer " + CF_AI_TOKEN,
+                **headers,
                 "Content-Type": "application/json",
                 "User-Agent": "home-monitor/1.0",
             },
@@ -1298,7 +1309,7 @@ def _ai_translate_plain(text: str, limit: int = 1500) -> str:
 
 
 def _ai_translate_full(text: str) -> str | None:
-    if not CF_AI_TOKEN or not text.strip():
+    if not _cf_ai_headers() or not text.strip():
         return None
     # Protect fenced code blocks from the translator.
     parts = re.split(r"(```[\s\S]*?```)", text)
@@ -2196,7 +2207,7 @@ def admin_translate_all() -> dict[str, Any]:
             translated += 1
         except Exception:
             pass
-    return {"ok": True, "items": translated, "token_configured": bool(CF_AI_TOKEN), "model": CF_AI_MODEL}
+    return {"ok": True, "items": translated, "token_configured": bool(_cf_ai_headers()), "model": CF_AI_MODEL}
 
 
 @app.get("/health")
