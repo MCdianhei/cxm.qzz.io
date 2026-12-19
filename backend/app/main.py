@@ -50,6 +50,8 @@ GISCUS_REPO_ID = os.environ.get("MONITOR_GISCUS_REPO_ID", "R_kgDOWZvHqw")
 CF_API_TOKEN = os.environ.get("MONITOR_CF_API_TOKEN", "")
 CF_ACCOUNT_ID = os.environ.get("MONITOR_CF_ACCOUNT_ID", "08b060f8ec5289e26485b1c7323b9b07")
 CF_SITE_TAG = os.environ.get("MONITOR_CF_SITE_TAG", "08d5ab1339c940bd853982470f6863eb")
+CF_AI_TOKEN = os.environ.get("MONITOR_CF_AI_TOKEN", "")
+CF_AI_MODEL = os.environ.get("MONITOR_CF_AI_MODEL", "@cf/meta/llama-3.1-8b-instruct")
 SCREENSHOT_RETENTION_DAYS = int(os.environ.get("MONITOR_SCREENSHOT_RETENTION_DAYS", "30"))
 
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -208,6 +210,17 @@ def _init_schema(conn: sqlite3.Connection) -> None:
             ip_hash TEXT NOT NULL,
             day TEXT NOT NULL,
             created_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS translations (
+            entity_type TEXT NOT NULL,
+            entity_id INTEGER NOT NULL,
+            field TEXT NOT NULL,
+            lang TEXT NOT NULL DEFAULT 'en',
+            source_hash TEXT NOT NULL,
+            translated TEXT NOT NULL,
+            provider TEXT NOT NULL DEFAULT '',
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (entity_type, entity_id, field, lang)
         );
         CREATE TABLE IF NOT EXISTS posts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1189,8 +1202,195 @@ def public_qa(limit: int = Query(default=20, ge=1, le=50)) -> dict[str, Any]:
     return {"items": [dict(r) for r in rows]}
 
 
+# ---------------------------------------------------------------------------
+# Translation (Cloudflare Workers AI, cached in SQLite)
+# ---------------------------------------------------------------------------
+
+
+def _is_en(lang: str) -> bool:
+    return str(lang or "").lower().startswith("en")
+
+
+def _ai_translate_call(text: str) -> str | None:
+    if not CF_AI_TOKEN or not text.strip():
+        return None
+    model = CF_AI_MODEL
+    if "m2m100" in model:
+        payload = {"text": text, "source_lang": "chinese", "target_lang": "english"}
+    else:
+        payload = {
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a precise Chinese-to-English translator for a personal website. "
+                        "Translate the user's Chinese text into natural, fluent English. Preserve Markdown "
+                        "formatting, headings, lists, links, inline code, placeholders and HTML tags exactly. "
+                        "Do not add explanations. Output only the translated text."
+                    ),
+                },
+                {"role": "user", "content": text},
+            ],
+            "max_tokens": 2048,
+        }
+    try:
+        req = urllib.request.Request(
+            f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/{model}",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={
+                "Authorization": "Bearer " + CF_AI_TOKEN,
+                "Content-Type": "application/json",
+                "User-Agent": "home-monitor/1.0",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=60, context=_public_ssl) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        result = data.get("result") or {}
+        if isinstance(result, dict):
+            out = result.get("translated_text") if "m2m100" in model else result.get("response")
+        else:
+            out = result
+        if not isinstance(out, str):
+            return None
+        out = out.strip()
+        if not out:
+            return None
+        # Strip accidental outer code fences added by the model.
+        if out.startswith("```") and out.endswith("```") and not text.strip().startswith("```"):
+            lines = out.split("\n")
+            if len(lines) >= 2:
+                out = "\n".join(lines[1:-1]).strip()
+        return out
+    except Exception:
+        return None
+
+
+def _ai_translate_plain(text: str, limit: int = 1500) -> str:
+    blocks = [b for b in re.split(r"\n\n+", text) if b.strip()]
+    chunks: list[str] = []
+    cur: list[str] = []
+    cur_len = 0
+    for b in blocks:
+        if len(b) > limit:
+            if cur:
+                chunks.append("\n\n".join(cur)); cur = []; cur_len = 0
+            lines = b.split("\n")
+            small: list[str] = []
+            small_len = 0
+            for line in lines:
+                if small and small_len + len(line) > limit:
+                    chunks.append("\n".join(small)); small = []; small_len = 0
+                small.append(line); small_len += len(line) + 1
+            if small:
+                chunks.append("\n".join(small))
+            continue
+        if cur and cur_len + len(b) > limit:
+            chunks.append("\n\n".join(cur)); cur = []; cur_len = 0
+        cur.append(b); cur_len += len(b) + 2
+    if cur:
+        chunks.append("\n\n".join(cur))
+    out_parts = []
+    for chunk in chunks:
+        tr = _ai_translate_call(chunk)
+        out_parts.append(tr if tr else chunk)
+    return "\n\n".join(out_parts)
+
+
+def _ai_translate_full(text: str) -> str | None:
+    if not CF_AI_TOKEN or not text.strip():
+        return None
+    # Protect fenced code blocks from the translator.
+    parts = re.split(r"(```[\s\S]*?```)", text)
+    out = []
+    for part in parts:
+        if not part:
+            continue
+        if part.startswith("```"):
+            out.append(part)
+        else:
+            out.append(_ai_translate_plain(part))
+    result = "".join(out)
+    return result if result.strip() else None
+
+
+def _tr(entity_type: str, entity_id: int, field: str, text: str, lang: str) -> str:
+    if not _is_en(lang) or not isinstance(text, str) or not text.strip():
+        return text
+    h = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    row = q1(
+        "SELECT source_hash, translated FROM translations WHERE entity_type=? AND entity_id=? AND field=? AND lang='en'",
+        (entity_type, entity_id, field),
+    )
+    if row is not None and row["source_hash"] == h and row["translated"]:
+        return row["translated"]
+    translated = _ai_translate_full(text)
+    if translated:
+        execute(
+            "INSERT INTO translations(entity_type, entity_id, field, lang, source_hash, translated, provider, updated_at) "
+            "VALUES(?,?,?,'en',?,?,?,?) ON CONFLICT(entity_type, entity_id, field, lang) DO UPDATE SET "
+            "source_hash=excluded.source_hash, translated=excluded.translated, provider=excluded.provider, updated_at=excluded.updated_at",
+            (entity_type, entity_id, field, h, translated, "cf-" + CF_AI_MODEL, now()),
+        )
+        return translated
+    return text
+
+
+def _translate_card_dict(card: dict[str, Any], lang: str) -> dict[str, Any]:
+    if not _is_en(lang):
+        return card
+    cid = int(card.get("id") or 0)
+    out = dict(card)
+    for key in ("title", "heading", "body", "eyebrow"):
+        val = out.get(key)
+        if isinstance(val, str) and val.strip():
+            out[key] = _tr("card", cid, key, val, lang)
+    data = dict(out.get("data") or {}) if isinstance(out.get("data"), dict) else {}
+    if isinstance(data.get("tags"), list):
+        tags = []
+        for i, t in enumerate(data["tags"]):
+            tags.append(_tr("card", cid, f"data.tags.{i}", str(t), lang) if isinstance(t, str) else t)
+        data["tags"] = tags
+    if isinstance(data.get("items"), list):
+        items = []
+        for i, item in enumerate(data["items"]):
+            if not isinstance(item, dict):
+                items.append(item); continue
+            it = dict(item)
+            for k in ("label", "value", "hint"):
+                if isinstance(it.get(k), str) and it[k].strip():
+                    it[k] = _tr("card", cid, f"data.items.{i}.{k}", it[k], lang)
+            items.append(it)
+        data["items"] = items
+    if isinstance(data.get("images"), list):
+        images = []
+        for i, img in enumerate(data["images"]):
+            if not isinstance(img, dict):
+                images.append(img); continue
+            im = dict(img)
+            if isinstance(im.get("label"), str) and im["label"].strip():
+                im["label"] = _tr("card", cid, f"data.images.{i}.label", im["label"], lang)
+            images.append(im)
+        data["images"] = images
+    out["data"] = data
+    return out
+
+
+def _translate_post_dict(post: dict[str, Any], lang: str, with_content: bool = True) -> dict[str, Any]:
+    if not _is_en(lang):
+        return post
+    pid = int(post.get("id") or 0)
+    out = dict(post)
+    for key in ("title", "summary"):
+        if isinstance(out.get(key), str) and out[key].strip():
+            out[key] = _tr("post", pid, key, out[key], lang)
+    if with_content and isinstance(out.get("content"), str) and out["content"].strip():
+        out["content"] = _tr("post", pid, "content", out["content"], lang)
+    return out
+
+
 @app.get("/api/v1/public/site")
-def public_site() -> dict[str, Any]:
+def public_site(lang: str = Query(default="zh")) -> dict[str, Any]:
     rows = q("SELECT * FROM site_cards WHERE visible = 1 ORDER BY sort_order, id")
     out = []
     for r in rows:
@@ -1198,18 +1398,17 @@ def public_site() -> dict[str, Any]:
             data = json.loads(r["data_json"] or "{}")
         except Exception:
             data = {}
-        out.append(
-            {
-                "id": r["id"],
-                "title": r["title"],
-                "type": r["type"],
-                "eyebrow": r["eyebrow"],
-                "heading": r["heading"],
-                "body": r["body"],
-                "data": data if isinstance(data, dict) else {},
-                "sort_order": r["sort_order"],
-            }
-        )
+        card = {
+            "id": r["id"],
+            "title": r["title"],
+            "type": r["type"],
+            "eyebrow": r["eyebrow"],
+            "heading": r["heading"],
+            "body": r["body"],
+            "data": data if isinstance(data, dict) else {},
+            "sort_order": r["sort_order"],
+        }
+        out.append(_translate_card_dict(card, lang))
     return {"cards": out}
 
 
@@ -1449,20 +1648,30 @@ def _post_dict(row: sqlite3.Row, with_content: bool = True) -> dict[str, Any]:
 
 
 @app.get("/api/v1/public/posts")
-def public_posts(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
+def public_posts(limit: int = Query(default=50, ge=1, le=200), lang: str = Query(default="zh")) -> dict[str, Any]:
     rows = q(
         "SELECT * FROM posts WHERE published=1 ORDER BY COALESCE(published_at, created_at) DESC, id DESC LIMIT ?",
         (limit,),
     )
-    return {"posts": [_post_dict(r, with_content=False) for r in rows]}
+    return {"posts": [_translate_post_dict(_post_dict(r, with_content=False), lang, False) for r in rows]}
 
 
 @app.get("/api/v1/public/posts/{slug}")
-def public_post(slug: str) -> dict[str, Any]:
+def public_post(slug: str, lang: str = Query(default="zh")) -> dict[str, Any]:
     row = q1("SELECT * FROM posts WHERE published=1 AND slug=?", (slug,))
     if row is None:
         raise HTTPException(404, "post not found")
-    return {"post": _post_dict(row)}
+    orig = _post_dict(row)
+    out = _translate_post_dict(orig, lang, True)
+    if _is_en(lang):
+        changed = any(out.get(k) != orig.get(k) for k in ("title", "summary", "content"))
+        if changed:
+            out["translated"] = True
+            out["original_title"] = orig["title"]
+            out["original_summary"] = orig["summary"]
+            out["original_content"] = orig["content"]
+            out["translation_provider"] = "Cloudflare Workers AI"
+    return {"post": out}
 
 
 @app.get("/api/v1/admin/posts", dependencies=[Depends(require_admin)])
@@ -1538,9 +1747,19 @@ def _photo_media_type(filename: str) -> str:
 
 
 @app.get("/api/v1/public/photos")
-def public_photos(limit: int = Query(default=100, ge=1, le=300)) -> dict[str, Any]:
+def public_photos(limit: int = Query(default=100, ge=1, le=300), lang: str = Query(default="zh")) -> dict[str, Any]:
     rows = q("SELECT id, title, description, album, created_at FROM photos ORDER BY id DESC LIMIT ?", (limit,))
-    return {"photos": [dict(r) for r in rows]}
+    out = []
+    for r in rows:
+        p = dict(r)
+        if _is_en(lang):
+            pid = int(p["id"])
+            if p.get("title"):
+                p["title"] = _tr("photo", pid, "title", p["title"], lang)
+            if p.get("description"):
+                p["description"] = _tr("photo", pid, "description", p["description"], lang)
+        out.append(p)
+    return {"photos": out}
 
 
 @app.get("/api/v1/public/photos/{photo_id}/thumb")
@@ -1721,8 +1940,25 @@ def _get_rail() -> dict[str, Any]:
 
 
 @app.get("/api/v1/public/rail")
-def public_rail() -> dict[str, Any]:
-    return _get_rail()
+def public_rail(lang: str = Query(default="zh")) -> dict[str, Any]:
+    rail = _get_rail()
+    if not _is_en(lang):
+        return rail
+    out = dict(rail)
+    for key in ("subtitle", "bio", "posts_title"):
+        if isinstance(out.get(key), str) and out[key].strip():
+            out[key] = _tr("rail", 0, key, out[key], lang)
+    links = []
+    for i, l in enumerate(out.get("links") or []):
+        if not isinstance(l, dict):
+            links.append(l); continue
+        item = dict(l)
+        for k in ("label", "value"):
+            if isinstance(item.get(k), str) and item[k].strip():
+                item[k] = _tr("rail", 0, f"links.{i}.{k}", item[k], lang)
+        links.append(item)
+    out["links"] = links
+    return out
 
 
 @app.get("/api/v1/admin/rail", dependencies=[Depends(require_admin)])
@@ -1920,6 +2156,47 @@ def public_server_status() -> dict[str, Any]:
     with _server_lock:
         _server_cache.update({"ts": now(), "data": result})
     return result
+
+
+@app.post("/api/v1/admin/translate-all", dependencies=[Depends(require_admin)])
+def admin_translate_all() -> dict[str, Any]:
+    translated = 0
+    for r in q("SELECT * FROM site_cards ORDER BY id"):
+        try:
+            card = _card_dict(r)
+            _translate_card_dict(card, "en")
+            translated += 1
+        except Exception:
+            pass
+    for r in q("SELECT * FROM posts ORDER BY id"):
+        try:
+            _translate_post_dict(_post_dict(r), "en", True)
+            translated += 1
+        except Exception:
+            pass
+    try:
+        rail = _get_rail()
+        for key in ("subtitle", "bio", "posts_title"):
+            if isinstance(rail.get(key), str) and rail[key].strip():
+                _tr("rail", 0, key, rail[key], "en")
+        for i, l in enumerate(rail.get("links") or []):
+            if isinstance(l, dict):
+                for k in ("label", "value"):
+                    if isinstance(l.get(k), str) and l[k].strip():
+                        _tr("rail", 0, f"links.{i}.{k}", l[k], "en")
+    except Exception:
+        pass
+    for r in q("SELECT id, title, description FROM photos ORDER BY id"):
+        try:
+            pid = int(r["id"])
+            if r["title"]:
+                _tr("photo", pid, "title", r["title"], "en")
+            if r["description"]:
+                _tr("photo", pid, "description", r["description"], "en")
+            translated += 1
+        except Exception:
+            pass
+    return {"ok": True, "items": translated, "token_configured": bool(CF_AI_TOKEN), "model": CF_AI_MODEL}
 
 
 @app.get("/health")

@@ -82,6 +82,8 @@ GET https://api.cxm.qzz.io/api/v1/public/summary
 - 静态文件属主 `www-data:www-data`，权限 `u=rwX,g=rX,o=rX`
 - 页面 CSS/JS 在服务器端设置 7 天缓存；改样式后浏览器不更新就强制刷新（Ctrl+F5）
 - 配色为粉/蓝/白；favicon 为跨旗配色 `/assets/favicon.svg`；控制台密码登录不变
+- 多语言：`https://en.cxm.qzz.io` 为英文站（与根域名共用静态文件，前端按域名识别语言、右上角语言切换器互跳，接口传 `lang=en`）；界面文案由前端 `T(zh,en)` 字典切换，内容翻译走 Cloudflare Workers AI 并缓存在 SQLite `translations` 表（token 存 `.env` 的 `MONITOR_CF_AI_TOKEN`，模型可用 `MONITOR_CF_AI_MODEL` 覆盖）；文章详情在英文站显示 “Show the translation / Show the original” 切换条并标注 Translated by Cloudflare Workers AI；短内容/卡片自动按请求翻译并缓存；没有 token 时自动回退原文
+- en 子域名的 DNS 是 Cloudflare 代理的 CNAME 指向 `cxm.qzz.io`；ddns-go 只更新根域名；nginx 的 `server_name` 包含两者
 - 访问统计：Cloudflare Web Analytics（首页 `<head>` 里的 `beacon.min.js`，site_tag `08d5ab1339c940bd853982470f6863eb`）；介绍卡片展示近 7 天访问折线图，后端 `/api/v1/public/visits` 通过 Cloudflare GraphQL 读取（token 在香橙派 `.env` 的 `MONITOR_CF_API_TOKEN`，缓存 10 分钟）
 - 关于卡片右上角点赞：`GET/POST /api/v1/public/likes`，每 IP 每天限 20 次，匿名哈希记录 IP；带点赞动效与总数
 - 此刻卡片显示香橙派状态：`GET /api/v1/public/server-status`（运行时长、CPU 温度、负载、内存、磁盘，缓存 5 秒）

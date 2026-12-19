@@ -13,7 +13,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="/"><img class="brand-logo" src="/assets/logo.svg" alt="" aria-hidden="true">MCdianhei</a>
-    <span class="top-note">个人站点</span>
+    <div class="top-right"><span class="top-note" id="topNote">个人站点</span><a class="lang-switch" id="langSwitch" href="https://en.cxm.qzz.io/">EN</a></div>
   </header>
 
   <div class="layout">
@@ -21,7 +21,7 @@
     <main class="stage">
       <div class="card-wrap">
         <div class="card-viewport" id="cardViewport">
-          <div class="card active" id="loadingCard"><p class="eyebrow">LOADING</p><h2>加载中…</h2></div>
+          <div class="card active" id="loadingCard"><p class="eyebrow">LOADING</p><h2 id="loadingTitle">加载中…</h2></div>
         </div>
       </div>
     </main>
@@ -50,7 +50,7 @@
     <div class="article-panel">
       <div class="article-top">
         <button type="button" class="article-close" id="articleClose">← 返回</button>
-        <span class="article-tag">文章</span>
+        <span class="article-tag" id="articleTag">文章</span>
       </div>
       <article class="article-body" id="articleBody"></article>
       <div class="comments" id="giscusMount"></div>
@@ -61,7 +61,7 @@
     <div class="photo-page">
       <div class="photo-page-top">
         <button type="button" class="article-close" id="photoBack">← 返回</button>
-        <span class="article-tag">照片</span>
+        <span class="article-tag" id="photoTag">照片</span>
       </div>
       <img class="photo-page-img" id="photoPageImg" alt="">
       <div class="photo-page-title" id="photoPageTitle"></div>
@@ -74,7 +74,9 @@
   <script>
   (function () {
     var API_BASE = 'https://api.cxm.qzz.io';
-    var API_SITE = API_BASE + '/api/v1/public/site';
+    var LANG = (location.hostname || '').toLowerCase().indexOf('en.') === 0 ? 'en' : 'zh';
+    function T(zh, en) { return LANG === 'en' ? en : zh; }
+    var API_SITE = API_BASE + '/api/v1/public/site?lang=' + LANG;
     var API_SUMMARY = API_BASE + '/api/v1/public/summary';
     var viewport = document.getElementById('cardViewport');
     var sidebar = document.getElementById('sidebar');
@@ -102,7 +104,7 @@
       posts: svgIcon('<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M14.5 7.5l2 2"/>'),
       gallery: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 15l-4.5-4.5L7 20"/>')
     };
-    var TYPE_NAMES = { intro: '介绍', status: '此刻', profile: '个人资料', ask: '匿名提问', guestbook: '留言板', qa: '公开问答', text: '纯文本' };
+    var TYPE_NAMES = { intro: T('介绍','Intro'), status: T('此刻','Now'), profile: T('个人资料','Profile'), ask: T('匿名提问','Ask'), guestbook: T('留言板','Guestbook'), qa: T('公开问答','Q&A'), text: T('纯文本','Text') };
 
     function esc(s) {
       return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -157,11 +159,11 @@
     function appName(v) {
       if (!v) return '—';
       var s = String(v), l = s.toLowerCase();
-      if (s === '已隐藏' || s === '__hidden__') return '已隐藏';
+      if (s === '已隐藏' || s === '__hidden__') return T('已隐藏', 'Hidden');
       if (l.indexOf('firefox') >= 0) return 'Firefox';
       if (l.indexOf('chrome') >= 0 || l.indexOf('chromium') >= 0) return 'Chrome';
       if (l === 'kitty') return 'Kitty';
-      if (l === 'wechat' || l.indexOf('tencent.mm') >= 0) return '微信';
+      if (l === 'wechat' || l.indexOf('tencent.mm') >= 0) return T('微信', 'WeChat');
       if (l === 'code' || l.indexOf('vscode') >= 0) return 'VS Code';
       if (l.indexOf('spotify') >= 0) return 'Spotify';
       if (l.indexOf('.') >= 0) return s.split('.').pop();
@@ -214,7 +216,7 @@
       var birthday = (card.data && card.data.birthday) ? String(card.data.birthday) : '';
       var top = '<div class="intro-top">' +
         '<img class="intro-logo" src="/assets/logo.svg" alt="MCdianhei logo">' +
-        (birthday ? '<span class="intro-birthday"><span>生日</span>' + esc(birthday) + '</span>' : '') +
+        (birthday ? '<span class="intro-birthday"><span>' + T('生日', 'Birthday') + '</span>' + esc(birthday) + '</span>' : '') +
         '</div>';
       return cardShell(card,
         top +
@@ -222,7 +224,7 @@
         paragraphs(card.body) +
         (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
         '<div class="visit-box" id="visitBox">' +
-          '<div class="visit-head"><span class="visit-title">网站访问</span><span class="visit-total" id="visitTotal">—</span></div>' +
+          '<div class="visit-head"><span class="visit-title">' + T('网站访问', 'Site visits') + '</span><span class="visit-total" id="visitTotal">—</span></div>' +
           '<svg id="visitChart" viewBox="0 0 420 118" role="img" aria-label="网站访问折线图"></svg>' +
         '</div>'
       );
@@ -239,22 +241,22 @@
       return cardShell(card,
         '<h2>' + esc(card.heading || card.title) + '</h2>' +
         '<div class="status-grid">' +
-          '<div class="stat wide"><span class="label">所在地区</span><span class="value" data-st="city">加载中…</span></div>' +
-          '<div class="stat"><span class="label">海拔</span><span class="value" data-st="altitude">—</span></div>' +
-          '<div class="stat"><span class="label">手机电量</span><span class="value" data-st="battery">—</span></div>' +
-          '<div class="stat"><span class="label">手机应用</span><span class="value" data-st="phone-app">—</span></div>' +
-          '<div class="stat"><span class="label">电脑应用</span><span class="value" data-st="pc-app">—</span></div>' +
+          '<div class="stat wide"><span class="label">' + T('所在地区', 'Region') + '</span><span class="value" data-st="city">' + T('加载中…', 'Loading…') + '</span></div>' +
+          '<div class="stat"><span class="label">' + T('海拔', 'Altitude') + '</span><span class="value" data-st="altitude">—</span></div>' +
+          '<div class="stat"><span class="label">' + T('手机电量', 'Phone battery') + '</span><span class="value" data-st="battery">—</span></div>' +
+          '<div class="stat"><span class="label">' + T('手机应用', 'Phone app') + '</span><span class="value" data-st="phone-app">—</span></div>' +
+          '<div class="stat"><span class="label">' + T('电脑应用', 'PC app') + '</span><span class="value" data-st="pc-app">—</span></div>' +
         '</div>' +
         '<div class="map-box"><div id="statusMap"></div></div>' +
         '<p class="map-note">' + esc(card.body || '') + '</p>' +
         '<p class="updated" data-st="updated">—</p>' +
         '<div class="server-box" id="serverBox">' +
-          '<div class="server-head"><span class="server-dot"></span><span class="server-name">香橙派 Zero2</span><span class="server-up" data-srv="uptime">—</span></div>' +
+          '<div class="server-head"><span class="server-dot"></span><span class="server-name">' + T('香橙派 Zero2', 'Orange Pi Zero2') + '</span><span class="server-up" data-srv="uptime">—</span></div>' +
           '<div class="server-grid">' +
-            '<div class="srv"><span class="srv-k">CPU 温度</span><span class="srv-v" data-srv="temp">—</span></div>' +
-            '<div class="srv"><span class="srv-k">负载</span><span class="srv-v" data-srv="load">—</span></div>' +
-            '<div class="srv"><span class="srv-k">内存</span><span class="srv-v" data-srv="mem">—</span></div>' +
-            '<div class="srv"><span class="srv-k">磁盘</span><span class="srv-v" data-srv="disk">—</span></div>' +
+            '<div class="srv"><span class="srv-k">' + T('CPU 温度', 'CPU temp') + '</span><span class="srv-v" data-srv="temp">—</span></div>' +
+            '<div class="srv"><span class="srv-k">' + T('负载', 'Load') + '</span><span class="srv-v" data-srv="load">—</span></div>' +
+            '<div class="srv"><span class="srv-k">' + T('内存', 'Memory') + '</span><span class="srv-v" data-srv="mem">—</span></div>' +
+            '<div class="srv"><span class="srv-k">' + T('磁盘', 'Disk') + '</span><span class="srv-v" data-srv="disk">—</span></div>' +
           '</div>' +
         '</div>'
       );
@@ -291,7 +293,7 @@
           '<img src="' + esc(img.src) + '" alt="' + esc(img.label || '') + '" loading="lazy"><span>' + esc(img.label || '') + '</span></button>';
       }).join('');
       return cardShell(card,
-        '<button type="button" class="like-widget" id="likeBtn" aria-label="点赞">' +
+        '<button type="button" class="like-widget" id="likeBtn" aria-label="' + T('点赞', 'Like') + '">' +
           '<span class="like-icon" id="likeIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>' +
           '<span class="like-count" id="likeCount">0</span>' +
         '</button>' +
@@ -306,13 +308,13 @@
       return cardShell(card,
         '<h2>' + esc(card.heading || card.title) + '</h2>' +
         paragraphs(card.body) +
-        '<textarea id="questionInput" class="field" maxlength="500" placeholder="写点什么…"></textarea>' +
+        '<textarea id="questionInput" class="field" maxlength="500" placeholder="' + T('写点什么…', 'Write something…') + '"></textarea>' +
         '<div class="form-foot">' +
           '<span class="form-hint" id="questionCount">0/500</span>' +
-          '<button type="button" class="send-btn" id="questionSubmit">匿名发送</button>' +
+          '<button type="button" class="send-btn" id="questionSubmit">' + T('匿名发送', 'Send anonymously') + '</button>' +
         '</div>' +
         '<p id="questionTip" class="form-msg" hidden></p>' +
-        '<div class="honeypot"><label>网站<input type="text" id="questionWebsite" tabindex="-1" autocomplete="off"></label></div>'
+        '<div class="honeypot"><label>' + T('网站', 'Website') + '<input type="text" id="questionWebsite" tabindex="-1" autocomplete="off"></label></div>'
       );
     }
 
@@ -320,17 +322,17 @@
       return cardShell(card,
         '<h2>' + esc(card.heading || card.title) + '</h2>' +
         paragraphs(card.body) +
-        '<input id="messageName" class="field" maxlength="30" placeholder="昵称（可选，默认匿名）">' +
-        '<textarea id="messageInput" class="field" maxlength="500" placeholder="写点什么…"></textarea>' +
+        '<input id="messageName" class="field" maxlength="30" placeholder="' + T('昵称（可选，默认匿名）', 'Name (optional, defaults to Anonymous)') + '">' +
+        '<textarea id="messageInput" class="field" maxlength="500" placeholder="' + T('写点什么…', 'Write something…') + '"></textarea>' +
         '<div class="form-foot">' +
           '<span class="form-hint" id="messageCount">0/500</span>' +
-          '<button type="button" class="send-btn" id="messageSubmit">发布留言</button>' +
+          '<button type="button" class="send-btn" id="messageSubmit">' + T('发布留言', 'Post message') + '</button>' +
         '</div>' +
-        '<p class="form-note">非 GitHub 用户可以直接留言（提交后需站主审核再展示）；有 GitHub 账号也可以在下方直接评论。</p>' +
+        '<p class="form-note">' + T('非 GitHub 用户可以直接留言（提交后需站主审核再展示）；有 GitHub 账号也可以在下方直接评论。', 'No GitHub account? Leave a message above (it will appear after owner approval). GitHub users can also comment below.') + '</p>' +
         '<p id="messageTip" class="form-msg" hidden></p>' +
-        '<div class="honeypot"><label>网站<input type="text" id="messageWebsite" tabindex="-1" autocomplete="off"></label></div>' +
-        '<ul id="messageList" class="msg-list"><li class="msg-empty">加载中…</li></ul>' +
-        '<div class="comments guestbook-comments"><h3>GitHub 评论区</h3><div id="guestbookGiscus"></div></div>'
+        '<div class="honeypot"><label>' + T('网站', 'Website') + '<input type="text" id="messageWebsite" tabindex="-1" autocomplete="off"></label></div>' +
+        '<ul id="messageList" class="msg-list"><li class="msg-empty">' + T('加载中…', 'Loading…') + '</li></ul>' +
+        '<div class="comments guestbook-comments"><h3>' + T('GitHub 评论区', 'GitHub comments') + '</h3><div id="guestbookGiscus"></div></div>'
       );
     }
 
@@ -338,7 +340,7 @@
       return cardShell(card,
         '<h2>' + esc(card.heading || card.title) + '</h2>' +
         paragraphs(card.body) +
-        '<div id="qaList" class="qa-list"><div class="msg-empty">加载中…</div></div>'
+        '<div id="qaList" class="qa-list"><div class="msg-empty">' + T('加载中…', 'Loading…') + '</div></div>'
       );
     }
 
@@ -346,7 +348,7 @@
       return cardShell(card,
         '<h2>' + esc(card.heading || card.title) + '</h2>' +
         paragraphs(card.body) +
-        '<div id="postsList" class="post-list"><div class="msg-empty">加载中…</div></div>'
+        '<div id="postsList" class="post-list"><div class="msg-empty">' + T('加载中…', 'Loading…') + '</div></div>'
       );
     }
 
@@ -354,7 +356,7 @@
       return cardShell(card,
         '<h2>' + esc(card.heading || card.title) + '</h2>' +
         paragraphs(card.body) +
-        '<div id="photoGrid" class="photo-grid" data-album="' + esc((card.data && card.data.album) || '') + '"><div class="msg-empty">加载中…</div></div>'
+        '<div id="photoGrid" class="photo-grid" data-album="' + esc((card.data && card.data.album) || '') + '"><div class="msg-empty">' + T('加载中…', 'Loading…') + '</div></div>'
       );
     }
 
@@ -364,11 +366,11 @@
       if (!svg) return;
       var pts = Array.isArray(d.points) ? d.points : [];
       if (!d.ready || !pts.length) {
-        svg.innerHTML = '<text x="210" y="62" text-anchor="middle" font-size="11" fill="#a0a3b5">暂无访问数据</text>';
+        svg.innerHTML = '<text x="210" y="62" text-anchor="middle" font-size="11" fill="#a0a3b5">' + T('暂无访问数据', 'No visit data yet') + '</text>';
         if (totalEl) totalEl.textContent = '';
         return;
       }
-      if (totalEl) totalEl.textContent = '近 ' + pts.length + ' 天 · ' + d.total_visits + ' 次访问';
+      if (totalEl) totalEl.textContent = T('近 ' + pts.length + ' 天 · ' + d.total_visits + ' 次访问', 'Last ' + pts.length + ' days · ' + d.total_visits + ' visits');
       var W = 420, H = 118, L = 26, R = 12, T = 12, B = 24;
       var n = pts.length;
       var maxV = 1;
@@ -402,7 +404,7 @@
         .then(drawVisitChart)
         .catch(function () {
           var svg = $('visitChart');
-          if (svg) svg.innerHTML = '<text x="210" y="62" text-anchor="middle" font-size="11" fill="#a0a3b5">暂无访问数据</text>';
+          if (svg) svg.innerHTML = '<text x="210" y="62" text-anchor="middle" font-size="11" fill="#a0a3b5">' + T('暂无访问数据', 'No visit data yet') + '</text>';
         });
     }
 
@@ -484,6 +486,11 @@
       if (sec == null) return '—';
       var s = Math.max(0, Math.floor(Number(sec)));
       var d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+      if (LANG === 'en') {
+        if (d > 0) return 'Up ' + d + 'd ' + h + 'h';
+        if (h > 0) return 'Up ' + h + 'h ' + m + 'm';
+        return 'Up ' + m + 'm';
+      }
       if (d > 0) return '运行 ' + d + '天' + h + '小时';
       if (h > 0) return '运行 ' + h + '小时' + m + '分';
       return '运行 ' + m + '分';
@@ -500,7 +507,7 @@
       setSrv('mem', d.mem_percent != null ? (Number(d.mem_percent).toFixed(0) + '%') : '—');
       setSrv('disk', d.disk_percent != null ? (Number(d.disk_percent).toFixed(0) + '%') : '—');
       var box = $('serverBox');
-      if (box && d.mem_used_mb != null) box.title = '内存 ' + d.mem_used_mb + '/' + d.mem_total_mb + ' MB · 磁盘 ' + d.disk_used_gb + '/' + d.disk_total_gb + ' GB';
+      if (box && d.mem_used_mb != null) box.title = T('内存 ', 'Memory ') + d.mem_used_mb + '/' + d.mem_total_mb + ' MB · ' + T('磁盘 ', 'Disk ') + d.disk_used_gb + '/' + d.disk_total_gb + ' GB';
     }
 
     function refreshServerStatus() {
@@ -531,17 +538,17 @@
         if (el) el.textContent = text;
       }
       var place = [d.province, d.city].filter(Boolean).join(' · ');
-      setSt('city', place || '暂不可用');
-      setSt('altitude', typeof d.altitude === 'number' ? Math.round(d.altitude) + ' 米' : '—');
+      setSt('city', place || T('暂不可用', 'Unavailable'));
+      setSt('altitude', typeof d.altitude === 'number' ? Math.round(d.altitude) + T(' 米', ' m') : '—');
       if (typeof d.phone_battery === 'number' && d.phone_battery >= 0) {
-        setSt('battery', d.phone_battery + '%' + (d.phone_charging ? ' · 充电中' : ''));
+        setSt('battery', d.phone_battery + '%' + (d.phone_charging ? T(' · 充电中', ' · charging') : ''));
       } else {
         setSt('battery', '—');
       }
       setSt('phone-app', appName(d.phone_app));
       setSt('pc-app', appName(d.pc_app));
       var t = d.location_updated_at || d.updated_at;
-      setSt('updated', t ? '更新于 ' + fmtTime(t) : '');
+      setSt('updated', t ? T('更新于 ', 'Updated ') + fmtTime(t) : '');
     }
 
     function ensureStatusMap() {
@@ -584,7 +591,7 @@
         })
         .catch(function () {
           var el = document.querySelector('[data-st="city"]');
-          if (el && (!el.textContent || el.textContent === '加载中…')) el.textContent = '暂不可用';
+          if (el && (!el.textContent || el.textContent === '加载中…' || el.textContent === 'Loading…')) el.textContent = T('暂不可用', 'Unavailable');
         });
     }
 
@@ -607,7 +614,7 @@
       return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
         .then(function (r) {
           return r.json().catch(function () { return {}; }).then(function (data) {
-            if (!r.ok) throw new Error((data && data.detail) || ('请求失败（' + r.status + '）'));
+            if (!r.ok) throw new Error((data && data.detail) || T('请求失败（' + r.status + '）', 'Request failed (' + r.status + ')'));
             return data;
           });
         });
@@ -620,18 +627,18 @@
       btn.addEventListener('click', function () {
         var input = $('questionInput');
         var content = input.value.trim();
-        if (!content) { showTip('questionTip', '写点什么再发送吧', 'warn'); return; }
+        if (!content) { showTip('questionTip', T('写点什么再发送吧', 'Write something first'), 'warn'); return; }
         btn.disabled = true;
         var label = btn.textContent;
-        btn.textContent = '发送中…';
+        btn.textContent = T('发送中…', 'Sending…');
         postJson(API_BASE + '/api/v1/public/questions', {
           content: content, website: $('questionWebsite').value
         }).then(function () {
           input.value = '';
           input.dispatchEvent(new Event('input'));
-          showTip('questionTip', '已匿名发送，只有站主能看到', 'ok');
+          showTip('questionTip', T('已匿名发送，只有站主能看到', 'Sent anonymously. Only the site owner can see it.'), 'ok');
         }).catch(function (e) {
-          showTip('questionTip', e.message || '发送失败', 'warn');
+          showTip('questionTip', e.message || T('发送失败', 'Failed to send'), 'warn');
         }).finally(function () {
           btn.disabled = false; btn.textContent = label;
         });
@@ -645,15 +652,15 @@
         .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
         .then(function (d) {
           var msgs = Array.isArray(d.messages) ? d.messages : [];
-          if (!msgs.length) { list.innerHTML = '<li class="msg-empty">还没有留言，来写第一条吧</li>'; return; }
+          if (!msgs.length) { list.innerHTML = '<li class="msg-empty">' + T('还没有留言，来写第一条吧', 'No messages yet. Be the first!') + '</li>'; return; }
           list.innerHTML = msgs.map(function (m) {
-            return '<li class="msg-item"><div class="msg-head"><span class="msg-name">' + esc(m.name || '匿名') +
+            return '<li class="msg-item"><div class="msg-head"><span class="msg-name">' + esc(m.name || T('匿名', 'Anonymous')) +
               '</span><span class="msg-time">' + fmtTime(m.created_at) + '</span></div><div class="msg-content">' +
               esc(m.content) + '</div>' +
-              (m.reply ? '<div class="msg-reply"><span>站主回复：</span>' + textLines(m.reply) + '</div>' : '') + '</li>';
+              (m.reply ? '<div class="msg-reply"><span>' + T('站主回复：', 'Owner reply: ') + '</span>' + textLines(m.reply) + '</div>' : '') + '</li>';
           }).join('');
         })
-        .catch(function () { list.innerHTML = '<li class="msg-empty">留言加载失败</li>'; });
+        .catch(function () { list.innerHTML = '<li class="msg-empty">' + T('留言加载失败', 'Failed to load messages') + '</li>'; });
     }
 
     function bindGuestbook() {
@@ -663,19 +670,19 @@
         btn.addEventListener('click', function () {
           var nameEl = $('messageName'), input = $('messageInput');
           var content = input.value.trim();
-          if (!content) { showTip('messageTip', '写点什么再发布吧', 'warn'); return; }
+          if (!content) { showTip('messageTip', T('写点什么再发布吧', 'Write something first'), 'warn'); return; }
           btn.disabled = true;
           var label = btn.textContent;
-          btn.textContent = '发布中…';
+          btn.textContent = T('发布中…', 'Posting…');
           postJson(API_BASE + '/api/v1/public/messages', {
             name: nameEl.value.trim(), content: content, website: $('messageWebsite').value
           }).then(function () {
             input.value = '';
             input.dispatchEvent(new Event('input'));
-            showTip('messageTip', '留言已提交，等待站主审核后展示', 'ok');
+            showTip('messageTip', T('留言已提交，等待站主审核后展示', 'Submitted. It will appear after the owner approves it.'), 'ok');
             loadMessages();
           }).catch(function (e) {
-            showTip('messageTip', e.message || '发布失败', 'warn');
+            showTip('messageTip', e.message || T('发布失败', 'Failed to post'), 'warn');
           }).finally(function () {
             btn.disabled = false; btn.textContent = label;
           });
@@ -692,14 +699,14 @@
         .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
         .then(function (d) {
           var items = Array.isArray(d.items) ? d.items : [];
-          if (!items.length) { box.innerHTML = '<div class="msg-empty">还没有公开问答</div>'; return; }
+          if (!items.length) { box.innerHTML = '<div class="msg-empty">' + T('还没有公开问答', 'No public Q&A yet') + '</div>'; return; }
           box.innerHTML = items.map(function (it) {
-            return '<div class="qa-item"><div class="qa-q"><span class="qa-badge">问</span><div>' + textLines(it.content) + '</div></div>' +
-              '<div class="qa-a"><span class="qa-badge a">答</span><div>' + textLines(it.answer) + '</div></div>' +
+            return '<div class="qa-item"><div class="qa-q"><span class="qa-badge">' + T('问', 'Q') + '</span><div>' + textLines(it.content) + '</div></div>' +
+              '<div class="qa-a"><span class="qa-badge a">' + T('答', 'A') + '</span><div>' + textLines(it.answer) + '</div></div>' +
               '<div class="qa-time">' + fmtTime(it.answered_at) + '</div></div>';
           }).join('');
         })
-        .catch(function () { box.innerHTML = '<div class="msg-empty">问答加载失败</div>'; });
+        .catch(function () { box.innerHTML = '<div class="msg-empty">' + T('问答加载失败', 'Failed to load Q&A') + '</div>'; });
     }
 
     function renderMarkdown(src) {
@@ -752,11 +759,11 @@
     function loadPosts() {
       var box = $('postsList');
       if (!box) return;
-      fetch(API_BASE + '/api/v1/public/posts?limit=50', { cache: 'no-store' })
+      fetch(API_BASE + '/api/v1/public/posts?limit=50&lang=' + LANG, { cache: 'no-store' })
         .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
         .then(function (d) {
           var posts = Array.isArray(d.posts) ? d.posts : [];
-          if (!posts.length) { box.innerHTML = '<div class="msg-empty">还没有文章</div>'; return; }
+          if (!posts.length) { box.innerHTML = '<div class="msg-empty">' + T('还没有文章', 'No posts yet') + '</div>'; return; }
           box.innerHTML = posts.map(function (p) {
             return '<button type="button" class="post-item" data-slug="' + esc(p.slug) + '">' +
               '<div class="post-head"><span class="post-name">' + esc(p.title) + '</span><span class="post-time">' + fmtTime(p.published_at || p.created_at) + '</span></div>' +
@@ -767,22 +774,22 @@
             el.addEventListener('click', function () { openArticle(el.getAttribute('data-slug')); });
           });
         })
-        .catch(function () { box.innerHTML = '<div class="msg-empty">文章加载失败</div>'; });
+        .catch(function () { box.innerHTML = '<div class="msg-empty">' + T('文章加载失败', 'Failed to load posts') + '</div>'; });
     }
 
     function loadPhotosPublic(album) {
       var box = $('photoGrid');
       if (!box) return;
       var wanted = typeof album === 'string' ? album : (box.getAttribute('data-album') || '');
-      fetch(API_BASE + '/api/v1/public/photos?limit=200', { cache: 'no-store' })
+      fetch(API_BASE + '/api/v1/public/photos?limit=200&lang=' + LANG, { cache: 'no-store' })
         .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
         .then(function (d) {
           var all = Array.isArray(d.photos) ? d.photos : [];
           var photos = wanted ? all.filter(function (p) { return (p.album || '') === wanted; }) : all;
-          if (!photos.length) { box.innerHTML = '<div class="msg-empty">' + (wanted ? '这个相册还没有照片' : '还没有照片') + '</div>'; return; }
+          if (!photos.length) { box.innerHTML = '<div class="msg-empty">' + (wanted ? T('这个相册还没有照片', 'No photos in this album yet') : T('还没有照片', 'No photos yet')) + '</div>'; return; }
           box.innerHTML = photos.map(function (p) {
             var thumb = API_BASE + '/api/v1/public/photos/' + p.id + '/thumb';
-            var title = p.title || '照片';
+            var title = p.title || T('照片', 'Photo');
             return '<button type="button" class="photo-item" data-id="' + p.id + '" data-title="' + esc(title) + '" data-desc="' + esc(p.description || '') + '">' +
               '<img src="' + esc(thumb) + '" alt="' + esc(title) + '" loading="lazy">' +
               (p.title ? '<span class="photo-cap">' + esc(p.title) + '</span>' : '') + '</button>';
@@ -793,16 +800,41 @@
               openPhoto({
                 id: id,
                 fullSrc: API_BASE + '/api/v1/public/photos/' + id + '/file',
-                title: el.getAttribute('data-title') || '照片',
+                title: el.getAttribute('data-title') || T('照片', 'Photo'),
                 desc: el.getAttribute('data-desc') || ''
               });
             });
           });
         })
-        .catch(function () { box.innerHTML = '<div class="msg-empty">照片加载失败</div>'; });
+        .catch(function () { box.innerHTML = '<div class="msg-empty">' + T('照片加载失败', 'Failed to load photos') + '</div>'; });
     }
 
     // ---------------- article overlay & giscus ----------------
+    function translationBarHtml(post, translated) {
+      if (!post || !post.translated) return '';
+      var icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M4 5h8M8 3v2M5.5 5c.5 3 2.5 5 5 6.5M10.5 5c-.6 3-2.6 5-5.5 6.5"/>' +
+        '<path d="M13 20l3.5-9 3.5 9M14.2 17h4.6"/></svg>';
+      return '<div class="trans-bar">' +
+        '<span class="trans-ic">' + icon + '</span>' +
+        '<button type="button" class="trans-btn">' + (translated ? T('Show the original', 'Show the original') : 'Show the translation') + '</button>' +
+        '<span class="trans-by">' + (translated ? 'Translated by Cloudflare Workers AI' : 'Translated by Cloudflare Workers AI') + '</span>' +
+        '</div>';
+    }
+
+    function fillArticleBody(el, post, translated, rail) {
+      if (!el || !post) return;
+      var title = translated ? (post.translated ? post.title : post.original_title || post.title) : (post.original_title || post.title);
+      var content = translated ? (post.translated ? post.content : post.original_content || post.content) : (post.original_content || post.content);
+      var cls = 'article-content' + (rail ? ' rail-article-content' : '');
+      el.innerHTML = translationBarHtml(post, translated) +
+        '<div class="article-meta">' + fmtTime(post.published_at || post.created_at) + '</div>' +
+        '<h1 class="' + (rail ? 'rail-article-title' : 'article-title') + '">' + esc(title) + '</h1>' +
+        '<div class="' + cls + '">' + renderMarkdown(content) + '</div>';
+      var btn = el.querySelector('.trans-btn');
+      if (btn) btn.addEventListener('click', function () { fillArticleBody(el, post, !translated, rail); });
+    }
+
     function openArticle(slug) {
       if (isDesktopLayout()) {
         if (railMode !== 'info') renderRightRail();
@@ -819,19 +851,17 @@
       if (!overlay || !body || !mount) return;
       overlay.hidden = false;
       document.body.style.overflow = 'hidden';
-      body.innerHTML = '<div class="msg-empty">加载中…</div>';
+      body.innerHTML = '<div class="msg-empty">' + T('加载中…', 'Loading…') + '</div>';
       mount.innerHTML = '';
-      fetch(API_BASE + '/api/v1/public/posts/' + encodeURIComponent(slug), { cache: 'no-store' })
+      fetch(API_BASE + '/api/v1/public/posts/' + encodeURIComponent(slug) + '?lang=' + LANG, { cache: 'no-store' })
         .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
         .then(function (d) {
           var p = d.post;
           if (!p) throw new Error('empty');
-          body.innerHTML = '<div class="article-meta">' + fmtTime(p.published_at || p.created_at) + '</div>' +
-            '<h1 class="article-title">' + esc(p.title) + '</h1>' +
-            '<div class="article-content">' + renderMarkdown(p.content) + '</div>';
+          fillArticleBody(body, p, false, false);
           loadComments('post-' + slug, 'giscusMount');
         })
-        .catch(function () { body.innerHTML = '<div class="msg-empty">文章加载失败</div>'; });
+        .catch(function () { body.innerHTML = '<div class="msg-empty">' + T('文章加载失败', 'Failed to load post') + '</div>'; });
     }
 
     function closeArticle() {
@@ -849,12 +879,12 @@
       if (!mount) return;
       if (mount.dataset.term === term && mount.querySelector('iframe')) return;
       mount.dataset.term = term;
-      mount.innerHTML = '<div class="giscus-note">评论加载中…</div>';
+      mount.innerHTML = '<div class="giscus-note">' + T('评论加载中…', 'Loading comments…') + '</div>';
       fetch(API_BASE + '/api/v1/public/comments-config', { cache: 'no-store' })
         .then(function (r) { return r.json(); })
         .then(function (cfg) {
           if (!cfg || !cfg.ready || !cfg.category_id) {
-            mount.innerHTML = '<div class="giscus-note">评论尚未启用：需要在 GitHub 仓库「MCdianhei/cxm.qzz.io」开启 Discussions 并安装 giscus App（github.com/apps/giscus）后刷新本页。</div>';
+            mount.innerHTML = '<div class="giscus-note">' + T('评论尚未启用：需要在 GitHub 仓库「MCdianhei/cxm.qzz.io」开启 Discussions 并安装 giscus App（github.com/apps/giscus）后刷新本页。', 'Comments are not enabled yet: enable Discussions in the GitHub repo MCdianhei/cxm.qzz.io and install the giscus app (github.com/apps/giscus), then refresh this page.') + '</div>';
             return;
           }
           mount.innerHTML = '';
@@ -874,13 +904,13 @@
             'data-emit-metadata': '0',
             'data-input-position': 'bottom',
             'data-theme': 'preferred_color_scheme',
-            'data-lang': 'zh-CN',
+            'data-lang': LANG === 'en' ? 'en' : 'zh-CN',
             'data-loading': 'lazy'
           };
           Object.keys(attrs).forEach(function (k) { s.setAttribute(k, attrs[k]); });
           mount.appendChild(s);
         })
-        .catch(function () { mount.innerHTML = '<div class="giscus-note">评论配置加载失败</div>'; });
+        .catch(function () { mount.innerHTML = '<div class="giscus-note">' + T('评论配置加载失败', 'Failed to load comment settings') + '</div>'; });
     }
 
     function bindCardExtras(cardEl, card) {
@@ -904,7 +934,7 @@
           function done() {
             if (!hint) return;
             var old = hint.textContent;
-            hint.textContent = '已复制';
+            hint.textContent = T('已复制', 'Copied');
             setTimeout(function () { hint.textContent = old; }, 1500);
           }
           function fallback() {
@@ -933,10 +963,10 @@
       var rail = $('rightRail');
       if (!rail) return;
       railMode = 'info';
-      rail.innerHTML = '<div class="rail-card"><div class="rail-empty">加载中…</div></div>';
+      rail.innerHTML = '<div class="rail-card"><div class="rail-empty">' + T('加载中…', 'Loading…') + '</div></div>';
       var cfg = null;
       try {
-        var rr = await fetch(API_BASE + '/api/v1/public/rail', { cache: 'no-store' });
+        var rr = await fetch(API_BASE + '/api/v1/public/rail?lang=' + LANG, { cache: 'no-store' });
         if (rr.ok) cfg = await rr.json();
       } catch (_) {}
       cfg = cfg || {};
@@ -954,16 +984,16 @@
           return '<div class="rail-link-static">' + inner + '</div>';
         }).join('') + '</div>' : '') +
         '</div>' +
-        '<div class="rail-card"><div class="rail-title">' + esc(cfg.posts_title || '最近文章') + '</div><div id="railPosts" class="rail-posts"><div class="rail-empty">加载中…</div></div></div>';
+        '<div class="rail-card"><div class="rail-title">' + esc(cfg.posts_title || T('最近文章', 'Recent posts')) + '</div><div id="railPosts" class="rail-posts"><div class="rail-empty">' + T('加载中…', 'Loading…') + '</div></div></div>';
       if (railMode !== 'info') return;
       rail.innerHTML = html;
       try {
-        var rp = await fetch(API_BASE + '/api/v1/public/posts?limit=5', { cache: 'no-store' });
+        var rp = await fetch(API_BASE + '/api/v1/public/posts?limit=5&lang=' + LANG, { cache: 'no-store' });
         var pd = rp.ok ? await rp.json() : {};
         var ps = Array.isArray(pd.posts) ? pd.posts : [];
         var box = $('railPosts');
         if (!box || railMode !== 'info') return;
-        if (!ps.length) { box.innerHTML = '<div class="rail-empty">还没有文章</div>'; return; }
+        if (!ps.length) { box.innerHTML = '<div class="rail-empty">' + T('还没有文章', 'No posts yet') + '</div>'; return; }
         box.innerHTML = ps.map(function (p) {
           return '<button type="button" class="rail-post" data-slug="' + esc(p.slug) + '">' +
             '<span class="rail-post-title">' + esc(p.title) + '</span>' +
@@ -973,7 +1003,7 @@
           b.addEventListener('click', function () { openArticle(b.getAttribute('data-slug')); });
         });
       } catch (_) {
-        var box2 = $('railPosts'); if (box2) box2.innerHTML = '<div class="rail-empty">文章加载失败</div>';
+        var box2 = $('railPosts'); if (box2) box2.innerHTML = '<div class="rail-empty">' + T('文章加载失败', 'Failed to load posts') + '</div>';
       }
     }
 
@@ -982,25 +1012,22 @@
       if (!rail) return;
       railMode = 'article';
       rail.innerHTML = '<div class="rail-card rail-view">' +
-        '<div class="rail-view-head"><button type="button" class="rail-back" id="railBackBtn">← 返回</button><span class="article-tag">文章</span></div>' +
-        '<div class="rail-article-body" id="railArticleBody"><div class="rail-empty">加载中…</div></div>' +
+        '<div class="rail-view-head"><button type="button" class="rail-back" id="railBackBtn">' + T('← 返回', '← Back') + '</button><span class="article-tag">' + T('文章', 'Article') + '</span></div>' +
+        '<div class="rail-article-body" id="railArticleBody"><div class="rail-empty">' + T('加载中…', 'Loading…') + '</div></div>' +
         '<div class="comments rail-comments" id="railGiscusMount"></div></div>';
       var back = $('railBackBtn');
       if (back) back.onclick = function () { renderRightRail(); };
       try {
-        var resp = await fetch(API_BASE + '/api/v1/public/posts/' + encodeURIComponent(slug), { cache: 'no-store' });
+        var resp = await fetch(API_BASE + '/api/v1/public/posts/' + encodeURIComponent(slug) + '?lang=' + LANG, { cache: 'no-store' });
         if (!resp.ok) throw new Error('load');
         var d = await resp.json();
         var post = d.post;
         if (!post) throw new Error('empty');
         if (railMode !== 'article') return;
-        $('railArticleBody').innerHTML =
-          '<div class="article-meta">' + fmtTime(post.published_at || post.created_at) + '</div>' +
-          '<h1 class="rail-article-title">' + esc(post.title) + '</h1>' +
-          '<div class="article-content rail-article-content">' + renderMarkdown(post.content) + '</div>';
+        fillArticleBody($('railArticleBody'), post, false, true);
         loadComments('post-' + slug, 'railGiscusMount');
       } catch (_) {
-        var body = $('railArticleBody'); if (body) body.innerHTML = '<div class="rail-empty">文章加载失败</div>';
+        var body = $('railArticleBody'); if (body) body.innerHTML = '<div class="rail-empty">' + T('文章加载失败', 'Failed to load post') + '</div>';
       }
     }
 
@@ -1009,7 +1036,7 @@
       if (!rail) return;
       railMode = 'photo';
       rail.innerHTML = '<div class="rail-card rail-view">' +
-        '<div class="rail-view-head"><button type="button" class="rail-back" id="railBackBtn">← 返回</button><span class="article-tag">照片</span></div>' +
+        '<div class="rail-view-head"><button type="button" class="rail-back" id="railBackBtn">' + T('← 返回', '← Back') + '</button><span class="article-tag">' + T('照片', 'Photo') + '</span></div>' +
         '<img class="rail-photo" id="railPhotoImg" alt="">' +
         '<div class="rail-photo-title" id="railPhotoTitle"></div>' +
         '<div class="rail-photo-desc" id="railPhotoDesc"></div>' +
@@ -1122,7 +1149,7 @@
     function renderAll(cards) {
       CARDS = cards;
       if (!CARDS.length) {
-        viewport.innerHTML = '<div class="card active"><p class="eyebrow">EMPTY</p><h2>还没有卡片</h2><p>登录控制台添加一张卡片吧。</p></div>';
+        viewport.innerHTML = '<div class="card active"><p class="eyebrow">EMPTY</p><h2>' + T('还没有卡片', 'No cards yet') + '</h2><p>' + T('登录控制台添加一张卡片吧。', 'Log in to the console to add a card.') + '</p></div>';
         sidebar.innerHTML = ''; bottomNav.innerHTML = '';
         return;
       }
@@ -1165,11 +1192,37 @@
       }
     });
 
+    function applyStaticI18n() {
+      document.documentElement.lang = LANG === 'en' ? 'en' : 'zh-CN';
+      if (LANG === 'en') {
+        var md = document.querySelector('meta[name="description"]');
+        if (md) md.setAttribute('content', "MCdianhei's personal site — notes, experiments and little tools.");
+      }
+      var ls = $('langSwitch');
+      if (ls) {
+        ls.textContent = LANG === 'en' ? '中文' : 'EN';
+        ls.href = LANG === 'en' ? 'https://cxm.qzz.io/' : 'https://en.cxm.qzz.io/';
+        ls.setAttribute('aria-label', LANG === 'en' ? '切换到中文' : 'Switch to English');
+      }
+      var tn = $('topNote'); if (tn) tn.textContent = T('个人站点', 'Personal site');
+      var lt = $('loadingTitle'); if (lt) lt.textContent = T('加载中…', 'Loading…');
+      var ac = $('articleClose'); if (ac) ac.textContent = T('← 返回', '← Back');
+      var pb = $('photoBack'); if (pb) pb.textContent = T('← 返回', '← Back');
+      var at = $('articleTag'); if (at) at.textContent = T('文章', 'Article');
+      var pt = $('photoTag'); if (pt) pt.textContent = T('照片', 'Photo');
+      var mc = $('modalClose'); if (mc) mc.setAttribute('aria-label', T('关闭', 'Close'));
+      var sb = $('sidebar'); if (sb) sb.setAttribute('aria-label', T('页面导航', 'Page navigation'));
+      var bn = $('bottomNav'); if (bn) bn.setAttribute('aria-label', T('页面导航', 'Page navigation'));
+      var rr = $('rightRail'); if (rr) rr.setAttribute('aria-label', T('站点信息', 'Site info'));
+    }
+
+    applyStaticI18n();
+
     fetch(API_SITE, { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (d) { renderAll(Array.isArray(d.cards) ? d.cards : []); })
       .catch(function () {
-        viewport.innerHTML = '<div class="card active"><p class="eyebrow">ERROR</p><h2>页面加载失败</h2><p>请稍后刷新重试。</p></div>';
+        viewport.innerHTML = '<div class="card active"><p class="eyebrow">ERROR</p><h2>' + T('页面加载失败', 'Failed to load page') + '</h2><p>' + T('请稍后刷新重试。', 'Please refresh and try again later.') + '</p></div>';
       });
   })();
   </script>
