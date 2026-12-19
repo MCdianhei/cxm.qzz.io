@@ -154,6 +154,7 @@
         <button type="button" class="console-tab" data-tab="battery">电量</button>
         <button type="button" class="console-tab" data-tab="messages">留言审核</button>
         <button type="button" class="console-tab" data-tab="cards">卡片</button>
+        <button type="button" class="console-tab" data-tab="rail">信息栏</button>
         <button type="button" class="console-tab" data-tab="posts">文章</button>
         <button type="button" class="console-tab" data-tab="photos">照片墙</button>
       </nav>
@@ -239,6 +240,25 @@
           <div id="cardEditTip" class="msg" hidden></div>
         </div>
         <div id="cardsList"></div>
+      </div>
+      </div>
+      <div class="tab-panel" id="panel-rail" hidden>
+      <div class="card" id="railCard">
+        <div class="history-head">
+          <h3>信息栏</h3>
+          <div class="range"><button class="range-btn" id="railSaveBtn" type="button">保存信息栏</button></div>
+        </div>
+        <div class="history-meta" id="railNotice">编辑电脑端右侧信息栏（>=1040px 显示）的内容</div>
+        <div class="card-editor" style="border-top:0;margin-top:4px;padding-top:0">
+          <div class="form-grid">
+            <label>名称<input id="railName" class="m-input" maxlength="40"></label>
+            <label>副标题<input id="railSubtitle" class="m-input" maxlength="60"></label>
+          </div>
+          <label>简介<textarea id="railBio" class="m-textarea" maxlength="500"></textarea></label>
+          <label>最近文章标题<input id="railPostsTitle" class="m-input" maxlength="40"></label>
+          <label>链接（每行：标签 | 显示值 | 链接）<textarea id="railLinks" class="m-textarea" placeholder="GitHub | MCdianhei | https://github.com/MCdianhei"></textarea></label>
+          <div id="railTip" class="msg" hidden></div>
+        </div>
       </div>
       </div>
       <div class="tab-panel" id="panel-posts" hidden>
@@ -1058,7 +1078,7 @@
       const photos = Array.isArray(res.data && res.data.photos) ? res.data.photos : [];
       if (!photos.length) { list.innerHTML = '<div class="manage-empty">还没有照片，上传第一张吧</div>'; return; }
       list.innerHTML = photos.map(p =>
-        '<div class="photo-item"><img src="' + API + '/api/v1/public/photos/' + p.id + '/file" alt="" loading="lazy">' +
+        '<div class="photo-item"><img src="' + API + '/api/v1/public/photos/' + p.id + '/thumb" alt="" loading="lazy">' +
         '<div class="meta"><div class="t">' + esc(p.title || '未命名') + '</div><div class="d">' + esc(p.description || '') + (p.album ? ' · 相册：' + esc(p.album) : '') + '</div></div>' +
         '<div class="ops"><button type="button" class="photo-edit-btn" data-id="' + p.id + '">编辑</button>' +
         '<button type="button" class="del-btn photo-del-btn" data-id="' + p.id + '">删除</button></div></div>'
@@ -1118,9 +1138,17 @@
         canvas.width = w; canvas.height = h;
         canvas.getContext('2d').drawImage(img, 0, 0, w, h);
         const out = canvas.toDataURL('image/jpeg', 0.82);
+        const thumbMax = 420;
+        const tscale = Math.min(1, thumbMax / Math.max(img.width, img.height));
+        const tw = Math.max(1, Math.round(img.width * tscale));
+        const th = Math.max(1, Math.round(img.height * tscale));
+        const tcanvas = document.createElement('canvas');
+        tcanvas.width = tw; tcanvas.height = th;
+        tcanvas.getContext('2d').drawImage(img, 0, 0, tw, th);
+        const thumbOut = tcanvas.toDataURL('image/jpeg', 0.72);
         const res = await adminFetch('/api/v1/admin/photos', {
           method: 'POST',
-          body: { title: $('photoTitle').value.trim(), description: $('photoDesc').value.trim(), album: $('photoAlbum').value.trim(), image_base64: out }
+          body: { title: $('photoTitle').value.trim(), description: $('photoDesc').value.trim(), album: $('photoAlbum').value.trim(), image_base64: out, thumb_base64: thumbOut }
         });
         if (!res.ok) {
           const detail = (res.data && res.data.detail) ? String(res.data.detail) : '上传失败';
@@ -1138,7 +1166,7 @@
 
     function showTab(name) {
       currentTab = name;
-      ['devices', 'history', 'battery', 'messages', 'cards', 'posts', 'photos'].forEach(function (n) {
+      ['devices', 'history', 'battery', 'messages', 'cards', 'rail', 'posts', 'photos'].forEach(function (n) {
         const panel = $('panel-' + n);
         if (panel) panel.hidden = n !== name;
       });
@@ -1159,6 +1187,8 @@
         loadManage();
       } else if (name === 'cards') {
         loadCards();
+      } else if (name === 'rail') {
+        loadRail();
       } else if (name === 'posts') {
         loadPostsAdmin();
       } else if (name === 'photos') {
@@ -1166,6 +1196,51 @@
       } else {
         setTimeout(function () { if (statusMap) statusMap.invalidateSize(); }, 20);
       }
+    }
+
+    async function loadRail() {
+      const notice = $('railNotice');
+      if (!notice) return;
+      const res = await adminFetch('/api/v1/admin/rail');
+      if (!res.ok) {
+        notice.textContent = res.status === 401 ? '登录已过期，请重新登录' : '信息栏加载失败';
+        return;
+      }
+      const r = res.data || {};
+      $('railName').value = r.name || '';
+      $('railSubtitle').value = r.subtitle || '';
+      $('railBio').value = r.bio || '';
+      $('railPostsTitle').value = r.posts_title || '最近文章';
+      $('railLinks').value = (Array.isArray(r.links) ? r.links : []).map(function (l) {
+        return [l.label || '', l.value || '', l.url || ''].join(' | ');
+      }).join('\n');
+      $('railTip').hidden = true;
+      notice.textContent = '编辑电脑端右侧信息栏（>=1040px 显示）的内容';
+    }
+
+    async function saveRail() {
+      const tip = $('railTip');
+      function showTip(msg) { tip.textContent = msg; tip.hidden = false; }
+      const links = $('railLinks').value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean).map(function (line) {
+        const parts = line.split('|').map(function (x) { return x.trim(); });
+        return { label: parts[0] || '', value: parts[1] || '', url: parts[2] || '' };
+      }).filter(function (l) { return l.label || l.value || l.url; });
+      const payload = {
+        name: $('railName').value.trim() || 'MCdianhei',
+        subtitle: $('railSubtitle').value.trim(),
+        bio: $('railBio').value.trim(),
+        posts_title: $('railPostsTitle').value.trim() || '最近文章',
+        links: links
+      };
+      const btn = $('railSaveBtn');
+      btn.disabled = true;
+      const res = await adminFetch('/api/v1/admin/rail', { method: 'PUT', body: payload });
+      btn.disabled = false;
+      if (!res.ok) {
+        showTip(res.status === 401 ? '登录已过期，请重新登录' : ((res.data && res.data.detail) ? String(res.data.detail) : '保存失败'));
+        return;
+      }
+      $('railNotice').textContent = '已保存，刷新网站即可看到新的信息栏';
     }
 
     function render() {
@@ -1288,6 +1363,7 @@
     $('postAddBtn').addEventListener('click', function () { openPostEditor(null); });
     $('postCancelBtn').addEventListener('click', closePostEditor);
     $('postSaveBtn').addEventListener('click', savePost);
+    $('railSaveBtn').addEventListener('click', saveRail);
     $('postsRefresh').addEventListener('click', function () { loadPostsAdmin(); });
     $('photosRefresh').addEventListener('click', function () { loadPhotosAdmin(); });
     $('photoUploadBtn').addEventListener('click', uploadPhoto);

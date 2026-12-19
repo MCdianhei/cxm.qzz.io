@@ -57,6 +57,19 @@
     </div>
   </div>
 
+  <div class="photo-overlay" id="photoOverlay" hidden>
+    <div class="photo-page">
+      <div class="photo-page-top">
+        <button type="button" class="article-close" id="photoBack">← 返回</button>
+        <span class="article-tag">照片</span>
+      </div>
+      <img class="photo-page-img" id="photoPageImg" alt="">
+      <div class="photo-page-title" id="photoPageTitle"></div>
+      <div class="photo-page-desc" id="photoPageDesc"></div>
+      <div class="comments" id="photoViewGiscus"></div>
+    </div>
+  </div>
+
   <script src="/assets/vendor/leaflet.js"></script>
   <script>
   (function () {
@@ -182,6 +195,7 @@
       if (pg) { pg.hidden = true; pg.innerHTML = ''; }
     }
     $('articleClose').addEventListener('click', closeArticle);
+    $('photoBack').addEventListener('click', closePhotoMobile);
     $('articleOverlay').addEventListener('click', function (e) { if (e.target === $('articleOverlay')) closeArticle(); });
     $('modalClose').addEventListener('click', closeModal);
     $('modalBackdrop').addEventListener('click', closeModal);
@@ -598,17 +612,21 @@
           var photos = wanted ? all.filter(function (p) { return (p.album || '') === wanted; }) : all;
           if (!photos.length) { box.innerHTML = '<div class="msg-empty">' + (wanted ? '这个相册还没有照片' : '还没有照片') + '</div>'; return; }
           box.innerHTML = photos.map(function (p) {
-            var src = API_BASE + '/api/v1/public/photos/' + p.id + '/file';
+            var thumb = API_BASE + '/api/v1/public/photos/' + p.id + '/thumb';
             var title = p.title || '照片';
-            return '<button type="button" class="photo-item" data-id="' + p.id + '" data-src="' + esc(src) + '" data-title="' + esc(title) + '" data-desc="' + esc(p.description || '') + '">' +
-              '<img src="' + esc(src) + '" alt="' + esc(title) + '" loading="lazy">' +
+            return '<button type="button" class="photo-item" data-id="' + p.id + '" data-title="' + esc(title) + '" data-desc="' + esc(p.description || '') + '">' +
+              '<img src="' + esc(thumb) + '" alt="' + esc(title) + '" loading="lazy">' +
               (p.title ? '<span class="photo-cap">' + esc(p.title) + '</span>' : '') + '</button>';
           }).join('');
           box.querySelectorAll('.photo-item').forEach(function (el) {
             el.addEventListener('click', function () {
-              var t = el.getAttribute('data-title') || '';
-              var desc = el.getAttribute('data-desc') || '';
-              openModal(el.getAttribute('data-src'), desc ? (t + ' · ' + desc) : t, 'photo-' + el.getAttribute('data-id'));
+              var id = el.getAttribute('data-id');
+              openPhoto({
+                id: id,
+                fullSrc: API_BASE + '/api/v1/public/photos/' + id + '/file',
+                title: el.getAttribute('data-title') || '照片',
+                desc: el.getAttribute('data-desc') || ''
+              });
             });
           });
         })
@@ -617,6 +635,15 @@
 
     // ---------------- article overlay & giscus ----------------
     function openArticle(slug) {
+      if (isDesktopLayout()) {
+        if (railMode !== 'info') renderRightRail();
+        openArticleInRail(slug);
+      } else {
+        openArticleMobile(slug);
+      }
+    }
+
+    function openArticleMobile(slug) {
       var overlay = $('articleOverlay');
       var body = $('articleBody');
       var mount = $('giscusMount');
@@ -645,6 +672,7 @@
       document.body.style.overflow = '';
       $('articleBody').innerHTML = '';
       var gm = $('giscusMount'); if (gm) { gm.innerHTML = ''; delete gm.dataset.term; }
+      $('articleOverlay').scrollTop = 0;
     }
 
     function loadComments(term, mountId) {
@@ -724,51 +752,143 @@
     }
 
     // ---------------- desktop right rail ----------------
-    function renderRightRail() {
-      var rail = $('rightRail');
-      if (!rail) return;
-      var intro = CARDS.find(function (c) { return c.type === 'intro'; });
-      var profile = CARDS.find(function (c) { return c.type === 'profile'; });
-      var links = [];
-      if (profile && profile.data && Array.isArray(profile.data.items)) {
-        profile.data.items.forEach(function (it) {
-          var action = String(it.action || '').trim();
-          if (/^https?:\/\//i.test(action) || /^mailto:/i.test(action)) {
-            links.push({ label: it.label || '', value: it.value || '', action: action });
-          }
-        });
-      }
-      var bio = intro ? intro.body : '';
-      var html = '<div class="rail-card">' +
-        '<div class="rail-head"><img class="rail-logo" src="/assets/logo.svg" alt="MCdianhei logo"><div><div class="rail-name">MCdianhei</div><div class="rail-sub">PERSONAL SITE</div></div></div>' +
-        (bio ? '<p class="rail-bio">' + textLines(bio) + '</p>' : '') +
-        (links.length ? '<div class="rail-links">' + links.map(function (l) {
-          return '<a href="' + esc(l.action) + '"' + (/^https?:/i.test(l.action) ? ' target="_blank" rel="noopener"' : '') + '>' +
-            '<span>' + esc(l.label) + '</span><span class="rail-link-val">' + esc(l.value) + '</span></a>';
-        }).join('') + '</div>' : '') +
-        '</div>' +
-        '<div class="rail-card"><div class="rail-title">最近文章</div><div id="railPosts" class="rail-posts"><div class="rail-empty">加载中…</div></div></div>';
-      rail.innerHTML = html;
-      fetch(API_BASE + '/api/v1/public/posts?limit=5', { cache: 'no-store' })
-        .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
-        .then(function (d) {
-          var ps = Array.isArray(d.posts) ? d.posts : [];
-          var box = $('railPosts');
-          if (!box) return;
-          if (!ps.length) { box.innerHTML = '<div class="rail-empty">还没有文章</div>'; return; }
-          box.innerHTML = ps.map(function (p) {
-            return '<button type="button" class="rail-post" data-slug="' + esc(p.slug) + '">' +
-              '<span class="rail-post-title">' + esc(p.title) + '</span>' +
-              '<span class="rail-post-date">' + fmtTime(p.published_at || p.created_at) + '</span></button>';
-          }).join('');
-          box.querySelectorAll('.rail-post').forEach(function (b) {
-            b.addEventListener('click', function () { openArticle(b.getAttribute('data-slug')); });
-          });
-        })
-        .catch(function () { var box = $('railPosts'); if (box) box.innerHTML = '<div class="rail-empty">文章加载失败</div>'; });
+    let railMode = 'info';
+
+    function isDesktopLayout() {
+      return window.matchMedia('(min-width: 1040px)').matches;
     }
 
-    // ---------------- navigation ----------------
+    async function renderRightRail() {
+      var rail = $('rightRail');
+      if (!rail) return;
+      railMode = 'info';
+      rail.innerHTML = '<div class="rail-card"><div class="rail-empty">加载中…</div></div>';
+      var cfg = null;
+      try {
+        var rr = await fetch(API_BASE + '/api/v1/public/rail', { cache: 'no-store' });
+        if (rr.ok) cfg = await rr.json();
+      } catch (_) {}
+      cfg = cfg || {};
+      var links = Array.isArray(cfg.links) ? cfg.links : [];
+      var bio = cfg.bio || '';
+      var html = '<div class="rail-card">' +
+        '<div class="rail-head"><img class="rail-logo" src="/assets/logo.svg" alt="MCdianhei logo"><div><div class="rail-name">' + esc(cfg.name || 'MCdianhei') + '</div><div class="rail-sub">' + esc(cfg.subtitle || 'PERSONAL SITE') + '</div></div></div>' +
+        (bio ? '<p class="rail-bio">' + textLines(bio) + '</p>' : '') +
+        (links.length ? '<div class="rail-links">' + links.map(function (l) {
+          var url = String(l.url || '').trim();
+          var inner = '<span>' + esc(l.label || '') + '</span><span class="rail-link-val">' + esc(l.value || '') + '</span>';
+          if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) {
+            return '<a href="' + esc(url) + '"' + (/^https?:/i.test(url) ? ' target="_blank" rel="noopener"' : '') + '>' + inner + '</a>';
+          }
+          return '<div class="rail-link-static">' + inner + '</div>';
+        }).join('') + '</div>' : '') +
+        '</div>' +
+        '<div class="rail-card"><div class="rail-title">' + esc(cfg.posts_title || '最近文章') + '</div><div id="railPosts" class="rail-posts"><div class="rail-empty">加载中…</div></div></div>';
+      if (railMode !== 'info') return;
+      rail.innerHTML = html;
+      try {
+        var rp = await fetch(API_BASE + '/api/v1/public/posts?limit=5', { cache: 'no-store' });
+        var pd = rp.ok ? await rp.json() : {};
+        var ps = Array.isArray(pd.posts) ? pd.posts : [];
+        var box = $('railPosts');
+        if (!box || railMode !== 'info') return;
+        if (!ps.length) { box.innerHTML = '<div class="rail-empty">还没有文章</div>'; return; }
+        box.innerHTML = ps.map(function (p) {
+          return '<button type="button" class="rail-post" data-slug="' + esc(p.slug) + '">' +
+            '<span class="rail-post-title">' + esc(p.title) + '</span>' +
+            '<span class="rail-post-date">' + fmtTime(p.published_at || p.created_at) + '</span></button>';
+        }).join('');
+        box.querySelectorAll('.rail-post').forEach(function (b) {
+          b.addEventListener('click', function () { openArticle(b.getAttribute('data-slug')); });
+        });
+      } catch (_) {
+        var box2 = $('railPosts'); if (box2) box2.innerHTML = '<div class="rail-empty">文章加载失败</div>';
+      }
+    }
+
+    async function openArticleInRail(slug) {
+      var rail = $('rightRail');
+      if (!rail) return;
+      railMode = 'article';
+      rail.innerHTML = '<div class="rail-card rail-view">' +
+        '<div class="rail-view-head"><button type="button" class="rail-back" id="railBackBtn">← 返回</button><span class="article-tag">文章</span></div>' +
+        '<div class="rail-article-body" id="railArticleBody"><div class="rail-empty">加载中…</div></div>' +
+        '<div class="comments rail-comments" id="railGiscusMount"></div></div>';
+      var back = $('railBackBtn');
+      if (back) back.onclick = function () { renderRightRail(); };
+      try {
+        var resp = await fetch(API_BASE + '/api/v1/public/posts/' + encodeURIComponent(slug), { cache: 'no-store' });
+        if (!resp.ok) throw new Error('load');
+        var d = await resp.json();
+        var post = d.post;
+        if (!post) throw new Error('empty');
+        if (railMode !== 'article') return;
+        $('railArticleBody').innerHTML =
+          '<div class="article-meta">' + fmtTime(post.published_at || post.created_at) + '</div>' +
+          '<h1 class="rail-article-title">' + esc(post.title) + '</h1>' +
+          '<div class="article-content rail-article-content">' + renderMarkdown(post.content) + '</div>';
+        loadComments('post-' + slug, 'railGiscusMount');
+      } catch (_) {
+        var body = $('railArticleBody'); if (body) body.innerHTML = '<div class="rail-empty">文章加载失败</div>';
+      }
+    }
+
+    function openPhotoInRail(photo) {
+      var rail = $('rightRail');
+      if (!rail) return;
+      railMode = 'photo';
+      rail.innerHTML = '<div class="rail-card rail-view">' +
+        '<div class="rail-view-head"><button type="button" class="rail-back" id="railBackBtn">← 返回</button><span class="article-tag">照片</span></div>' +
+        '<img class="rail-photo" id="railPhotoImg" alt="">' +
+        '<div class="rail-photo-title" id="railPhotoTitle"></div>' +
+        '<div class="rail-photo-desc" id="railPhotoDesc"></div>' +
+        '<div class="comments rail-comments" id="railGiscusMount"></div></div>';
+      var back = $('railBackBtn');
+      if (back) back.onclick = function () { renderRightRail(); };
+      var img = $('railPhotoImg');
+      img.src = photo.fullSrc;
+      img.alt = photo.title || '';
+      $('railPhotoTitle').textContent = photo.title || '';
+      $('railPhotoDesc').textContent = photo.desc || '';
+      loadComments('photo-' + photo.id, 'railGiscusMount');
+    }
+
+    function openPhotoMobile(photo) {
+      var ov = $('photoOverlay');
+      if (!ov) return;
+      $('photoPageImg').src = photo.fullSrc;
+      $('photoPageImg').alt = photo.title || '';
+      $('photoPageTitle').textContent = photo.title || '';
+      $('photoPageDesc').textContent = photo.desc || '';
+      var mount = $('photoViewGiscus');
+      mount.innerHTML = '';
+      delete mount.dataset.term;
+      ov.hidden = false;
+      document.body.style.overflow = 'hidden';
+      ov.scrollTop = 0;
+      loadComments('photo-' + photo.id, 'photoViewGiscus');
+    }
+
+    function closePhotoMobile() {
+      var ov = $('photoOverlay');
+      if (!ov) return;
+      ov.hidden = true;
+      document.body.style.overflow = '';
+      var img = $('photoPageImg'); if (img) img.src = '';
+      var mount = $('photoViewGiscus'); if (mount) { mount.innerHTML = ''; delete mount.dataset.term; }
+    }
+
+    function openPhoto(photo) {
+      if (isDesktopLayout()) {
+        if (railMode !== 'info') renderRightRail();
+        // open in right column, replacing the info rail
+        openPhotoInRail(photo);
+      } else {
+        openPhotoMobile(photo);
+      }
+    }
+
+    // ---------------- navigation ----------------    // ---------------- navigation ----------------
     function renderNav() {
       sidebar.innerHTML = '<div class="side-heading">NAVIGATION</div>' + CARDS.map(function (c, i) {
         return '<button type="button" class="side-item' + (i === 0 ? ' active' : '') + '" data-index="' + i + '">' +
@@ -861,6 +981,15 @@
         if (card && card.type === 'qa') loadQa();
       }, 60000);
     }
+
+    window.addEventListener('resize', function () {
+      if (isDesktopLayout()) {
+        if (!$('articleOverlay').hidden) closeArticle();
+        if (!$('photoOverlay').hidden) closePhotoMobile();
+      } else if (railMode !== 'info') {
+        renderRightRail();
+      }
+    });
 
     fetch(API_SITE, { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })

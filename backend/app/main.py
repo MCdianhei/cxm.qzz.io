@@ -192,6 +192,10 @@ def _init_schema(conn: sqlite3.Connection) -> None:
             created_at REAL NOT NULL,
             updated_at REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS site_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS posts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL,
@@ -209,6 +213,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
             description TEXT NOT NULL DEFAULT '',
             album TEXT NOT NULL DEFAULT '',
             filename TEXT NOT NULL,
+            thumb_filename TEXT NOT NULL DEFAULT '',
             created_at REAL NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_locations_device_ts ON locations(device_id, ts DESC);
@@ -237,6 +242,8 @@ def _init_schema(conn: sqlite3.Connection) -> None:
     photo_cols = [r[1] for r in conn.execute("PRAGMA table_info(photos)").fetchall()]
     if photo_cols and "album" not in photo_cols:
         conn.execute("ALTER TABLE photos ADD COLUMN album TEXT NOT NULL DEFAULT ''")
+    if photo_cols and "thumb_filename" not in photo_cols:
+        conn.execute("ALTER TABLE photos ADD COLUMN thumb_filename TEXT NOT NULL DEFAULT ''")
     if "site_cards" not in existed:
         _seed_default_site_cards(conn)
     conn.commit()
@@ -671,6 +678,21 @@ class PhotoIn(BaseModel):
     description: str = Field(default="", max_length=300)
     album: str = Field(default="", max_length=60)
     image_base64: str = Field(min_length=10)
+    thumb_base64: str = Field(default="", max_length=8 * 1024 * 1024)
+
+
+class RailLink(BaseModel):
+    label: str = Field(default="", max_length=40)
+    value: str = Field(default="", max_length=80)
+    url: str = Field(default="", max_length=500)
+
+
+class RailIn(BaseModel):
+    name: str = Field(default="MCdianhei", max_length=40)
+    subtitle: str = Field(default="PERSONAL SITE", max_length=60)
+    bio: str = Field(default="", max_length=500)
+    posts_title: str = Field(default="最近文章", max_length=40)
+    links: list[RailLink] = Field(default_factory=list)
 
 
 class PhotoMetaIn(BaseModel):
@@ -1507,6 +1529,19 @@ def public_photos(limit: int = Query(default=100, ge=1, le=300)) -> dict[str, An
     return {"photos": [dict(r) for r in rows]}
 
 
+@app.get("/api/v1/public/photos/{photo_id}/thumb")
+def public_photo_thumb(photo_id: int) -> FileResponse:
+    row = q1("SELECT * FROM photos WHERE id=?", (photo_id,))
+    if row is None:
+        raise HTTPException(404, "photo not found")
+    rel = row["thumb_filename"] or row["filename"]
+    path = (DATA_DIR / rel).resolve()
+    root = DATA_DIR.resolve()
+    if not str(path).startswith(str(root)) or not path.is_file():
+        raise HTTPException(404, "file missing")
+    return FileResponse(path, media_type=_photo_media_type(path.name))
+
+
 @app.get("/api/v1/public/photos/{photo_id}/file")
 def public_photo_file(photo_id: int) -> FileResponse:
     row = q1("SELECT * FROM photos WHERE id=?", (photo_id,))
@@ -1553,9 +1588,14 @@ def admin_photo_create(payload: PhotoIn) -> dict[str, Any]:
     ts = now()
     filename = f"photos/{int(ts * 1000)}_{secrets.token_hex(3)}.{ext}"
     (DATA_DIR / filename).write_bytes(bytes_)
+    thumb_filename = ""
+    if payload.thumb_base64.strip():
+        tbytes, text = _decode_image(payload.thumb_base64)
+        thumb_filename = f"photos/thumb_{int(ts * 1000)}_{secrets.token_hex(3)}.{text}"
+        (DATA_DIR / thumb_filename).write_bytes(tbytes)
     pid = execute(
-        "INSERT INTO photos(title, description, album, filename, created_at) VALUES(?,?,?,?,?)",
-        (payload.title.strip(), payload.description.strip(), payload.album.strip(), filename, ts),
+        "INSERT INTO photos(title, description, album, filename, thumb_filename, created_at) VALUES(?,?,?,?,?,?)",
+        (payload.title.strip(), payload.description.strip(), payload.album.strip(), filename, thumb_filename, ts),
     )
     row = q1("SELECT * FROM photos WHERE id=?", (pid,))
     return {"ok": True, "photo": dict(row)}
@@ -1578,13 +1618,16 @@ def admin_photo_delete(photo_id: int) -> dict[str, Any]:
     row = q1("SELECT * FROM photos WHERE id=?", (photo_id,))
     if row is None:
         raise HTTPException(404, "photo not found")
-    path = (DATA_DIR / row["filename"]).resolve()
     root = DATA_DIR.resolve()
-    if str(path).startswith(str(root)) and path.is_file():
-        try:
-            path.unlink()
-        except OSError:
-            pass
+    for rel in (row["filename"], row["thumb_filename"] or ""):
+        if not rel:
+            continue
+        path = (DATA_DIR / rel).resolve()
+        if str(path).startswith(str(root)) and path.is_file():
+            try:
+                path.unlink()
+            except OSError:
+                pass
     with _db_lock:
         conn = db()
         cur = conn.execute("DELETE FROM photos WHERE id=?", (photo_id,))
@@ -1631,6 +1674,69 @@ def public_comments_config() -> dict[str, Any]:
             _giscus_cache["ts"] = now()
             _giscus_cache["data"] = result
     return result
+
+
+DEFAULT_RAIL: dict[str, Any] = {
+    "name": "MCdianhei",
+    "subtitle": "PERSONAL SITE",
+    "bio": "这里记录一些服务器、网络和日常折腾中的技巧与经验。",
+    "posts_title": "最近文章",
+    "links": [
+        {"label": "GitHub", "value": "MCdianhei", "url": "https://github.com/MCdianhei"},
+        {"label": "Telegram", "value": "@MCdianhei", "url": "https://t.me/MCdianhei"},
+        {"label": "Bilibili", "value": "MCdianhei", "url": "https://space.bilibili.com/1017760896"},
+        {"label": "Email", "value": "mcdianhei@qq.com", "url": "mailto:mcdianhei@qq.com"},
+    ],
+}
+
+
+def _get_rail() -> dict[str, Any]:
+    row = q1("SELECT value FROM site_settings WHERE key='rail'")
+    if row is not None:
+        try:
+            data = json.loads(row["value"])
+            if isinstance(data, dict):
+                out = dict(DEFAULT_RAIL)
+                out.update(data)
+                if not isinstance(out.get("links"), list):
+                    out["links"] = []
+                return out
+        except Exception:
+            pass
+    return dict(DEFAULT_RAIL)
+
+
+@app.get("/api/v1/public/rail")
+def public_rail() -> dict[str, Any]:
+    return _get_rail()
+
+
+@app.get("/api/v1/admin/rail", dependencies=[Depends(require_admin)])
+def admin_rail_get() -> dict[str, Any]:
+    return _get_rail()
+
+
+@app.put("/api/v1/admin/rail", dependencies=[Depends(require_admin)])
+def admin_rail_put(payload: RailIn) -> dict[str, Any]:
+    data = {
+        "name": payload.name.strip(),
+        "subtitle": payload.subtitle.strip(),
+        "bio": payload.bio.strip(),
+        "posts_title": payload.posts_title.strip() or "最近文章",
+        "links": [
+            {"label": l.label.strip(), "value": l.value.strip(), "url": l.url.strip()}
+            for l in payload.links
+            if l.label.strip() or l.value.strip() or l.url.strip()
+        ],
+    }
+    with _db_lock:
+        conn = db()
+        conn.execute(
+            "INSERT INTO site_settings(key, value) VALUES('rail', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (json.dumps(data, ensure_ascii=False),),
+        )
+        conn.commit()
+    return {"ok": True, "rail": data}
 
 
 @app.get("/health")
