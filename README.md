@@ -26,6 +26,9 @@
 - 首页卡片由后端 `GET /api/v1/public/site` 动态返回，不再写死在 HTML；控制台「卡片管理」可新增、编辑、排序、隐藏、删除卡片
 - 卡片类型：介绍 / 此刻 / 个人资料 / 匿名提问 / 留言板 / 公开问答 / 文章列表 / 照片墙 / 纯文本
 - 「文章」卡片：控制台「文章管理」可写文章（Markdown 子集）；文章页底部用 giscus 加载 GitHub Discussions 评论（需要仓库 `MCdianhei/cxm.qzz.io` 开启 Discussions 并安装 giscus App，后端自动读取分类）
+- 留言板也接入 giscus（term=`guestbook`）；普通留言提交后为待审核状态，需在控制台「留言审核」点击「通过展示」才公开（可回复/隐藏/删除）
+- 照片墙每张照片点开放大时也会加载 giscus 评论（term=`photo-<id>`）；文章评论 term=`post-<slug>`
+- 控制台新增顶部导航：设备 / 历史轨迹 / 电量 / 留言审核 / 卡片 / 文章 / 照片墙
 - 「照片」卡片：控制台「照片墙」上传图片（浏览器自动压缩到最长边 1600px，存后端 `data/photos/`，公开展示并支持点击放大）
 - Git 仓库：源码已推送到 `https://github.com/MCdianhei/cxm.qzz.io`（不含 `.env`、令牌和密码）
 - 导航：电脑端左侧边栏，手机端底部导航栏；不支持滑动切换；页脚没有控制台入口，直接访问 `/monitor/`
@@ -73,7 +76,7 @@ GET https://api.cxm.qzz.io/api/v1/public/summary
 - 修改 nginx 后：`sudo nginx -t && sudo systemctl reload nginx`
 - 静态文件属主 `www-data:www-data`，权限 `u=rwX,g=rX,o=rX`
 - 页面 CSS/JS 在服务器端设置 7 天缓存；改样式后浏览器不更新就强制刷新（Ctrl+F5）
-- 配色为粉/蓝/白；favicon 为 `/assets/favicon.svg`；控制台密码登录不变
+- 配色为粉/蓝/白；favicon 为跨旗配色 `/assets/favicon.svg`；控制台密码登录不变
 - 访问统计：Cloudflare Web Analytics（首页 `<head>` 里的 `beacon.min.js`，token 为 Cloudflare 该站点的 site_tag `08d5ab1339c940bd853982470f6863eb`；数据在 Cloudflare 面板 → Web Analytics 查看，不占香橙派资源）
 - 根域名 `cxm.qzz.io` 目前由 DDNS 的 IPv6 直连回源，偶尔可能 522/超时；可在 Cloudflare Tunnel 增加 `cxm.qzz.io` → `http://localhost:80` 彻底稳定
 

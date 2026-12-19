@@ -38,7 +38,10 @@
     <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <button type="button" class="modal-close" id="modalClose" aria-label="关闭">×</button>
       <h3 id="modalTitle"></h3>
-      <img id="modalImg" alt="">
+      <div class="modal-scroll">
+        <img id="modalImg" alt="">
+        <div class="comments" id="photoGiscus" hidden></div>
+      </div>
     </div>
   </div>
 
@@ -152,17 +155,30 @@
     }
 
     // ---------------- modal ----------------
-    function openModal(img, title) {
+    function openModal(img, title, giscusTerm) {
       modalImg.src = img;
       modalImg.alt = title || '';
       modalTitle.textContent = title || '';
       modal.hidden = false;
       document.body.style.overflow = 'hidden';
+      var pg = $('photoGiscus');
+      if (pg) {
+        if (giscusTerm) {
+          pg.hidden = false;
+          pg.innerHTML = '';
+          loadComments(giscusTerm, 'photoGiscus');
+        } else {
+          pg.hidden = true;
+          pg.innerHTML = '';
+        }
+      }
     }
     function closeModal() {
       modal.hidden = true;
       modalImg.src = '';
       document.body.style.overflow = '';
+      var pg = $('photoGiscus');
+      if (pg) { pg.hidden = true; pg.innerHTML = ''; }
     }
     $('articleClose').addEventListener('click', closeArticle);
     $('articleOverlay').addEventListener('click', function (e) { if (e.target === $('articleOverlay')) closeArticle(); });
@@ -272,9 +288,11 @@
           '<span class="form-hint" id="messageCount">0/500</span>' +
           '<button type="button" class="send-btn" id="messageSubmit">发布留言</button>' +
         '</div>' +
+        '<p class="form-note">非 GitHub 用户可以直接留言（提交后需站主审核再展示）；有 GitHub 账号也可以在下方直接评论。</p>' +
         '<p id="messageTip" class="form-msg" hidden></p>' +
         '<div class="honeypot"><label>网站<input type="text" id="messageWebsite" tabindex="-1" autocomplete="off"></label></div>' +
-        '<ul id="messageList" class="msg-list"><li class="msg-empty">加载中…</li></ul>'
+        '<ul id="messageList" class="msg-list"><li class="msg-empty">加载中…</li></ul>' +
+        '<div class="comments guestbook-comments"><h3>GitHub 评论区</h3><div id="guestbookGiscus"></div></div>'
       );
     }
 
@@ -464,7 +482,7 @@
           }).then(function () {
             input.value = '';
             input.dispatchEvent(new Event('input'));
-            showTip('messageTip', '留言已发布', 'ok');
+            showTip('messageTip', '留言已提交，等待站主审核后展示', 'ok');
             loadMessages();
           }).catch(function (e) {
             showTip('messageTip', e.message || '发布失败', 'warn');
@@ -474,6 +492,7 @@
         });
       }
       loadMessages();
+      loadComments('guestbook', 'guestbookGiscus');
     }
 
     function loadQa() {
@@ -572,7 +591,7 @@
           box.innerHTML = photos.map(function (p) {
             var src = API_BASE + '/api/v1/public/photos/' + p.id + '/file';
             var title = p.title || '照片';
-            return '<button type="button" class="photo-item" data-src="' + esc(src) + '" data-title="' + esc(title) + '" data-desc="' + esc(p.description || '') + '">' +
+            return '<button type="button" class="photo-item" data-id="' + p.id + '" data-src="' + esc(src) + '" data-title="' + esc(title) + '" data-desc="' + esc(p.description || '') + '">' +
               '<img src="' + esc(src) + '" alt="' + esc(title) + '" loading="lazy">' +
               (p.title ? '<span class="photo-cap">' + esc(p.title) + '</span>' : '') + '</button>';
           }).join('');
@@ -580,7 +599,7 @@
             el.addEventListener('click', function () {
               var t = el.getAttribute('data-title') || '';
               var desc = el.getAttribute('data-desc') || '';
-              openModal(el.getAttribute('data-src'), desc ? (t + ' · ' + desc) : t);
+              openModal(el.getAttribute('data-src'), desc ? (t + ' · ' + desc) : t, 'photo-' + el.getAttribute('data-id'));
             });
           });
         })
@@ -605,7 +624,7 @@
           body.innerHTML = '<div class="article-meta">' + fmtTime(p.published_at || p.created_at) + '</div>' +
             '<h1 class="article-title">' + esc(p.title) + '</h1>' +
             '<div class="article-content">' + renderMarkdown(p.content) + '</div>';
-          loadComments(slug);
+          loadComments('post-' + slug, 'giscusMount');
         })
         .catch(function () { body.innerHTML = '<div class="msg-empty">文章加载失败</div>'; });
     }
@@ -616,12 +635,14 @@
       overlay.hidden = true;
       document.body.style.overflow = '';
       $('articleBody').innerHTML = '';
-      $('giscusMount').innerHTML = '';
+      var gm = $('giscusMount'); if (gm) { gm.innerHTML = ''; delete gm.dataset.term; }
     }
 
-    function loadComments(slug) {
-      var mount = $('giscusMount');
+    function loadComments(term, mountId) {
+      var mount = $(mountId || 'giscusMount');
       if (!mount) return;
+      if (mount.dataset.term === term && mount.querySelector('iframe')) return;
+      mount.dataset.term = term;
       mount.innerHTML = '<div class="giscus-note">评论加载中…</div>';
       fetch(API_BASE + '/api/v1/public/comments-config', { cache: 'no-store' })
         .then(function (r) { return r.json(); })
@@ -641,7 +662,7 @@
             'data-category': cfg.category || 'General',
             'data-category-id': cfg.category_id,
             'data-mapping': 'specific',
-            'data-term': slug,
+            'data-term': term,
             'data-strict': '0',
             'data-reactions-enabled': '1',
             'data-emit-metadata': '0',

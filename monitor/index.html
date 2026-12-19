@@ -101,6 +101,30 @@
     .photo-item .ops { display:flex; gap:5px; flex:0 0 auto; }
     .photo-item .ops button { border:1px solid var(--line); background:#fff; color:var(--muted); border-radius:8px; padding:3px 8px; font-size:11px; cursor:pointer; }
     .photo-item .ops .del-btn { border-color:#f0d3d3; color:#d9534f; }
+    .console-nav {
+      position:sticky; top:0; z-index:60;
+      display:flex; gap:6px; overflow-x:auto;
+      padding:8px 2px; margin:2px 0 10px;
+      background:rgba(245,246,248,.94);
+      -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+      border-bottom:1px solid var(--line);
+      scrollbar-width:none;
+    }
+    .console-nav::-webkit-scrollbar { display:none; }
+    .console-tab {
+      flex:0 0 auto; border:1px solid var(--line); background:#fff; color:var(--muted);
+      border-radius:999px; padding:6px 13px; font-size:12.5px; cursor:pointer; white-space:nowrap;
+      transition:background .15s, color .15s, border-color .15s;
+      -webkit-tap-highlight-color:transparent;
+    }
+    .console-tab.active { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+    .tab-panel[hidden] { display:none; }
+    .manage-badge { display:inline-block; font-size:10.5px; border-radius:999px; padding:1px 7px; margin-left:4px; }
+    .manage-badge.pending { background:#fff4e5; color:#b9770e; }
+    .manage-badge.ok { background:#e8f6ef; color:#24875f; }
+    .approve-btn { border:1px solid #bfe0d0; background:#f4fbf7; color:#24875f; border-radius:8px; padding:3px 8px; font-size:11px; cursor:pointer; white-space:nowrap; }
+    .approve-btn.off { border-color:#f0d3d3; background:#fff7f7; color:#d9534f; }
+    .approve-btn:disabled { opacity:.5; cursor:default; }
   </style>
 </head>
 <body>
@@ -119,9 +143,21 @@
     </div>
 
     <div id="appView" hidden>
-      <div id="chips" class="chips"></div>
-      <div id="meta" class="meta"></div>
-      <div id="content"></div>
+      <nav class="console-nav" id="consoleNav" aria-label="控制台导航">
+        <button type="button" class="console-tab active" data-tab="devices">设备</button>
+        <button type="button" class="console-tab" data-tab="history">历史轨迹</button>
+        <button type="button" class="console-tab" data-tab="battery">电量</button>
+        <button type="button" class="console-tab" data-tab="messages">留言审核</button>
+        <button type="button" class="console-tab" data-tab="cards">卡片</button>
+        <button type="button" class="console-tab" data-tab="posts">文章</button>
+        <button type="button" class="console-tab" data-tab="photos">照片墙</button>
+      </nav>
+      <div id="deviceBar">
+        <div id="chips" class="chips"></div>
+        <div id="meta" class="meta"></div>
+      </div>
+      <div class="tab-panel" id="panel-devices"><div id="content"></div></div>
+      <div class="tab-panel" id="panel-history" hidden>
       <div class="card" id="historyCard">
         <div class="history-head">
           <h3>历史轨迹</h3>
@@ -135,6 +171,8 @@
         <div id="historyMeta" class="history-meta">—</div>
         <ul id="historyList" class="usage"></ul>
       </div>
+      </div>
+      <div class="tab-panel" id="panel-battery" hidden>
       <div class="card" id="batteryCard">
         <div class="history-head">
           <h3>电量统计</h3>
@@ -147,6 +185,8 @@
         <div id="batteryMeta" class="history-meta">—</div>
         <div class="battery-chart"><svg id="batteryChart" viewBox="0 0 640 200" role="img" aria-label="电量折线图"></svg></div>
       </div>
+      </div>
+      <div class="tab-panel" id="panel-messages" hidden>
       <div class="card" id="manageCard">
         <div class="history-head">
           <h3>留言与提问</h3>
@@ -155,6 +195,8 @@
         <div id="manageNotice" class="history-meta"></div>
         <div id="manageBody"></div>
       </div>
+      </div>
+      <div class="tab-panel" id="panel-cards" hidden>
       <div class="card" id="cardsCard">
         <div class="history-head">
           <h3>卡片管理</h3>
@@ -193,6 +235,8 @@
         </div>
         <div id="cardsList"></div>
       </div>
+      </div>
+      <div class="tab-panel" id="panel-posts" hidden>
       <div class="card" id="postsCard">
         <div class="history-head">
           <h3>文章管理</h3>
@@ -218,6 +262,8 @@
         </div>
         <div id="postsList"></div>
       </div>
+      </div>
+      <div class="tab-panel" id="panel-photos" hidden>
       <div class="card" id="photosCard">
         <div class="history-head">
           <h3>照片墙</h3>
@@ -233,6 +279,7 @@
           <div id="photoTip" class="msg" hidden></div>
         </div>
         <div id="photosAdminList" class="manage-list"></div>
+      </div>
       </div>
     </div>
   </div>
@@ -258,6 +305,7 @@
     let notifyBody = '';
     let historyMap = null, historyLayer = null, historyDevice = null, historyHours = 24, historyLoading = false, historyLast = 0;
     let batteryDevice = null, batteryHours = 24, batteryLoading = false, batteryLast = 0;
+    let currentTab = 'devices';
 
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -497,6 +545,7 @@
     }
 
     async function boot() {
+      showTab('devices');
       await refresh(true);
       loadManage().catch(() => {});
       loadCards().catch(() => {});
@@ -603,7 +652,8 @@
       }
       const questions = Array.isArray(mq.data && mq.data.questions) ? mq.data.questions : [];
       const messages = Array.isArray(mm.data && mm.data.messages) ? mm.data.messages : [];
-      notice.textContent = '匿名提问 ' + questions.length + ' 条 · 留言 ' + messages.length + ' 条';
+      const pendingCount = messages.filter(function (m) { return !m.approved; }).length;
+      notice.textContent = '匿名提问 ' + questions.length + ' 条 · 留言 ' + messages.length + ' 条（待审核 ' + pendingCount + ' 条）';
       let html = '<div class="manage-section"><h4>匿名提问</h4>';
       if (!questions.length) {
         html += '<div class="manage-empty">暂无提问</div>';
@@ -623,8 +673,10 @@
         html += '<div class="manage-empty">暂无留言</div>';
       } else {
         html += '<ul class="manage-list">' + messages.map(m =>
-          '<li class="manage-item"><div class="manage-top"><span class="manage-who">' + esc(m.name || '匿名') + '</span>' +
+          '<li class="manage-item"><div class="manage-top"><span class="manage-who">' + esc(m.name || '匿名') +
+          '<span class="manage-badge ' + (m.approved ? 'ok' : 'pending') + '">' + (m.approved ? '已展示' : '待审核') + '</span></span>' +
           '<span class="manage-time">' + fmtTs(m.created_at) +
+          ' <button type="button" class="approve-btn' + (m.approved ? ' off' : '') + '" data-id="' + m.id + '" data-approved="' + (m.approved ? '1' : '0') + '">' + (m.approved ? '隐藏' : '通过展示') + '</button>' +
           ' <button type="button" class="del-btn" data-kind="messages" data-id="' + m.id + '">删除</button></span></div>' +
           '<div class="manage-text">' + esc(m.content) + '</div>' +
           (m.reply ? '<div class="manage-reply">回复：' + esc(m.reply) + '</div>' : '') +
@@ -643,6 +695,22 @@
           const res = await adminFetch('/api/v1/admin/' + kind + '/' + id, { method: 'DELETE' });
           if (!res.ok) {
             notice.textContent = res.status === 401 ? '登录已过期，请重新登录' : '删除失败';
+            btn.disabled = false;
+            return;
+          }
+          await loadManage();
+        };
+      });
+      body.querySelectorAll('.approve-btn').forEach(btn => {
+        btn.onclick = async () => {
+          btn.disabled = true;
+          const approved = btn.dataset.approved !== '1';
+          const res = await adminFetch('/api/v1/admin/messages/' + btn.dataset.id + '/approve', {
+            method: 'PUT',
+            body: { approved: approved }
+          });
+          if (!res.ok) {
+            notice.textContent = res.status === 401 ? '登录已过期，请重新登录' : '审核操作失败';
             btn.disabled = false;
             return;
           }
@@ -1044,6 +1112,38 @@
       }
     }
 
+    function showTab(name) {
+      currentTab = name;
+      ['devices', 'history', 'battery', 'messages', 'cards', 'posts', 'photos'].forEach(function (n) {
+        const panel = $('panel-' + n);
+        if (panel) panel.hidden = n !== name;
+      });
+      document.querySelectorAll('.console-tab').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.tab === name);
+      });
+      const deviceRelated = name === 'devices' || name === 'history' || name === 'battery';
+      const bar = $('deviceBar');
+      if (bar) bar.style.display = deviceRelated ? '' : 'none';
+      if (name === 'history') {
+        setTimeout(function () {
+          if (historyMap) historyMap.invalidateSize();
+          loadHistory(true);
+        }, 30);
+      } else if (name === 'battery') {
+        loadBattery(true);
+      } else if (name === 'messages') {
+        loadManage();
+      } else if (name === 'cards') {
+        loadCards();
+      } else if (name === 'posts') {
+        loadPostsAdmin();
+      } else if (name === 'photos') {
+        loadPhotosAdmin();
+      } else {
+        setTimeout(function () { if (statusMap) statusMap.invalidateSize(); }, 20);
+      }
+    }
+
     function render() {
       $('historyCard').style.display = selectedId == null ? 'none' : '';
       $('batteryCard').style.display = selectedId == null ? 'none' : '';
@@ -1149,6 +1249,10 @@
       loadHistory(true);
     });
 
+    $('consoleNav').addEventListener('click', function (e) {
+      const btn = e.target.closest('.console-tab');
+      if (btn) showTab(btn.dataset.tab);
+    });
     $('manageRefresh').addEventListener('click', function () { loadManage(); });
     $('cardsRefresh').addEventListener('click', function () { loadCards(); });
     $('cardAddBtn').addEventListener('click', function () { openCardEditor(null); });

@@ -224,6 +224,8 @@ def _init_schema(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE messages ADD COLUMN reply TEXT")
     if "replied_at" not in msg_cols:
         conn.execute("ALTER TABLE messages ADD COLUMN replied_at REAL")
+    if "approved" not in msg_cols:
+        conn.execute("ALTER TABLE messages ADD COLUMN approved INTEGER NOT NULL DEFAULT 0")
     q_cols = [r[1] for r in conn.execute("PRAGMA table_info(questions)").fetchall()]
     if "answer" not in q_cols:
         conn.execute("ALTER TABLE questions ADD COLUMN answer TEXT")
@@ -631,6 +633,10 @@ class QuestionIn(BaseModel):
 
 class MessageReplyIn(BaseModel):
     reply: str = Field(default="", max_length=500)
+
+
+class MessageApproveIn(BaseModel):
+    approved: bool = True
 
 
 class QuestionUpdateIn(BaseModel):
@@ -1127,7 +1133,7 @@ def public_summary() -> dict[str, Any]:
 @app.get("/api/v1/public/messages")
 def public_messages(limit: int = Query(default=20, ge=1, le=50)) -> dict[str, Any]:
     rows = q(
-        "SELECT id, name, content, created_at, reply, replied_at FROM messages ORDER BY id DESC LIMIT ?",
+        "SELECT id, name, content, created_at, reply, replied_at FROM messages WHERE approved = 1 ORDER BY id DESC LIMIT ?",
         (limit,),
     )
     return {"messages": [dict(r) for r in rows]}
@@ -1180,8 +1186,8 @@ def public_message_create(payload: MessageIn, request: Request) -> dict[str, Any
         "INSERT INTO messages(name, content, created_at) VALUES(?,?,?)",
         (name or "匿名", content, ts),
     )
-    _notify_telegram_async(f"新留言 · {name or '匿名'}\n{content}\n\n管理：https://cxm.qzz.io/monitor/")
-    return {"ok": True, "id": mid, "created_at": ts}
+    _notify_telegram_async(f"新留言（待审核） · {name or '匿名'}\n{content}\n\n管理：https://cxm.qzz.io/monitor/")
+    return {"ok": True, "id": mid, "created_at": ts, "pending": True}
 
 
 @app.post("/api/v1/public/questions")
@@ -1221,6 +1227,15 @@ def admin_message_reply(message_id: int, payload: MessageReplyIn) -> dict[str, A
         (reply or None, now() if reply else None, message_id),
     )
     return {"ok": True, "reply": reply or None}
+
+
+@app.put("/api/v1/admin/messages/{message_id}/approve", dependencies=[Depends(require_admin)])
+def admin_message_approve(message_id: int, payload: MessageApproveIn) -> dict[str, Any]:
+    row = q1("SELECT id FROM messages WHERE id=?", (message_id,))
+    if row is None:
+        raise HTTPException(404, "message not found")
+    execute("UPDATE messages SET approved=? WHERE id=?", (1 if payload.approved else 0, message_id))
+    return {"ok": True, "approved": bool(payload.approved)}
 
 
 @app.delete("/api/v1/admin/messages/{message_id}", dependencies=[Depends(require_admin)])

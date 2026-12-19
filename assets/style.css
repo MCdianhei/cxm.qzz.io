@@ -498,3 +498,11 @@ textarea.field { min-height: 98px; resize: none; line-height: 1.65; }
   .article-panel { border-radius:18px; padding:20px 16px 24px; }
   .photo-grid { grid-template-columns:repeat(3,1fr); gap:5px; }
 }
+
+.form-note { margin: -2px 0 8px !important; font-size: 11.5px !important; color: #8d92a6 !important; line-height: 1.55; }
+.guestbook-comments { margin-top: 18px; padding-top: 14px; }
+.guestbook-comments h3 { margin: 0 0 8px; font-size: 13.5px; color: #262837; }
+.modal-scroll { overflow-y: auto; max-height: calc(90vh - 70px); padding-right: 2px; }
+#modalImg { max-height: 56vh; margin: 0 auto 4px; }
+#photoGiscus { margin-top: 12px; padding-top: 10px; }
+#photoGiscus .giscus-note { margin-top: 2px; }
