@@ -1,33 +1,87 @@
-# cxm.qzz.io
+# cxm.qzz.io 站点维护说明
 
-MCdianhei 的个人网站源码（前端静态页面 + 后端 API）。
+站点是纯静态页面，放在香橙派 `/var/www/html/`，由 nginx 80 端口提供；`/monitor/` 是私密控制台，首页不直接展示监测内容。
 
-线上地址：https://cxm.qzz.io/
-
-## 目录
+## 文件结构
 
 ```
-.
-├── index.html          首页（卡片式，数据来自后端 /api/v1/public/site）
-├── assets/             样式、图标、证书/二维码图片、本地 Leaflet
-├── monitor/            私密控制台页面（密码登录，后端鉴权）
+/var/www/html/
+├── index.html                 首页（卡片式）
+├── assets/
+│   ├── style.css              首页样式（含响应式与卡片动画）
+│   ├── vendor/                Leaflet 1.9.4（本地文件，不用 CDN）
+│   └── cert/
+│       ├── ncre-redacted.jpg  NCRE 三级证书（已脱敏）
+│       ├── wechat-pay.jpg     微信收款码
+│       └── telegram-qr.png    Telegram 二维码
+├── monitor/index.html         私密控制台（输入 viewer token，noindex）
 ├── robots.txt
-└── backend/            后端源码（FastAPI + SQLite）
-    ├── app/main.py
-    ├── ctl.py
-    ├── provision.py
-    └── requirements.txt
+└── README.md                  本文件
 ```
 
-## 说明
+本地开发备份目录：`/home/cui/home-monitor/site/`（在本机，不是服务器上）。
 
-- 网站部署在香橙派的 nginx 上，`/var/www/html` 对应本仓库的前端文件。
-- 后端运行在香橙派 `8000` 端口，公网通过 Cloudflare Tunnel 暴露为 `https://api.cxm.qzz.io`。
-- 控制台、设备令牌、管理员令牌等敏感信息只保存在服务器 `.env` 中，**不在本仓库内**；`.env` 已在 `.gitignore` 中排除。
-- 首页内容（卡片、文章、照片、留言、问答）由后端 SQLite 管理，通过 `/monitor/` 控制台维护。
-- 文章评论使用 giscus（GitHub Discussions）：仓库需开启 Discussions 并安装 giscus App，后端 `/api/v1/public/comments-config` 会自动读取可用分类。
-- 访问统计使用 Cloudflare Web Analytics。
+## 修改首页
 
-## 本地预览
+- 首页卡片由后端 `GET /api/v1/public/site` 动态返回，不再写死在 HTML；控制台「卡片管理」可新增、编辑、排序、隐藏、删除卡片
+- 卡片类型：介绍 / 此刻 / 个人资料 / 匿名提问 / 留言板 / 公开问答 / 文章列表 / 照片墙 / 纯文本
+- 「文章」卡片：控制台「文章管理」可写文章（Markdown 子集）；文章页底部用 giscus 加载 GitHub Discussions 评论（需要仓库 `MCdianhei/cxm.qzz.io` 开启 Discussions 并安装 giscus App，后端自动读取分类）
+- 「照片」卡片：控制台「照片墙」上传图片（浏览器自动压缩到最长边 1600px，存后端 `data/photos/`，公开展示并支持点击放大）
+- Git 仓库：源码已推送到 `https://github.com/MCdianhei/cxm.qzz.io`（不含 `.env`、令牌和密码）
+- 导航：电脑端左侧边栏，手机端底部导航栏；不支持滑动切换；页脚没有控制台入口，直接访问 `/monitor/`
+- 「提问」提交到匿名提问接口（站主在控制台回复，可勾选公开到「问答」卡片）；「留言」公开显示最新 20 条（含站主回复），提交带 12 秒频率限制
+- 新留言/新提问会通过香橙派 `~/.malikclaw/config.json` 里的 Telegram Bot 配置直推 Telegram（不经过大模型）
+- 社交信息、生日、证书入口、二维码都在 `data-index="2"` 这张卡片里
+- 点击证书或二维码会用页面内弹窗放大显示
+- 替换图片放到 `assets/cert/`，保持同名或同步改 HTML 里的路径
+- **不要上传原始证书 PDF 或未脱敏图片**；证书图片保留证书编号，已遮挡头像、姓名、身份证号、准考证号、二维码和校验码
 
-前端是纯静态文件，可直接用任意静态服务器预览；API 地址在 `index.html` 和 `monitor/index.html` 中指向 `https://api.cxm.qzz.io`。
+## 「此刻」卡片数据
+
+数据来自后端公开接口（无鉴权，仅这些字段）：
+
+```
+GET https://api.cxm.qzz.io/api/v1/public/summary
+```
+
+返回：`province`、`city`、`approx_lat`、`approx_lon`（0.1° 取整）、`radius_km`、`altitude`、`phone_battery`、`phone_charging`、`phone_app`、`pc_app` 等。
+
+- 后端代码：香橙派 `/home/cui/home-monitor/backend/app/main.py`
+- 重启后端：`sudo systemctl restart monitor-backend`
+- 城市名由后端逆地理编码（BigDataCloud 主、Nominatim 备，缓存 12 小时）
+- 地图用 Leaflet + 高德瓦片，前端做了 WGS84→GCJ-02 转换；地图尺寸和卡片布局在 `index.html` / `assets/style.css`
+
+## 留言与提问接口
+
+- 留言：`POST /api/v1/public/messages`（`name` 可选、`content`），列表 `GET /api/v1/public/messages?limit=20`
+- 匿名提问：`POST /api/v1/public/questions`（`content`），不公开展示；站主用 `cd ~/home-monitor/backend && .venv/bin/python ctl.py questions` 查看，`del-question ID` / `del-message ID` 删除
+- 数据存在后端 SQLite 的 `messages` / `questions` 表
+
+## 私密控制台
+
+- 地址：`https://cxm.qzz.io/monitor/`
+- 使用**密码登录**（密码以 PBKDF2 哈希存在香橙派 `~/home-monitor/backend/.env` 的 `MONITOR_CONSOLE_PASSWORD_HASH`）；登录后为管理员会话（7 天有效，存浏览器 localStorage）
+- 管理员会话可查看设备、管理留言/提问；`MONITOR_ADMIN_TOKEN` / `MONITOR_VIEWER_TOKEN` 仍供 CLI 和女友 App 使用
+- `robots.txt` 和页面 meta 已禁止收录
+- 底部「历史轨迹」支持 24 小时 / 3 天 / 7 天，地图上显示轨迹折线、最新点（绿点）和最近 8 条坐标
+- 「电量统计」折线图支持 24 小时 / 3 天 / 7 天，显示最新/最高/最低电量与充电中标记；接口 `/api/v1/admin/devices/<id>/battery?hours=24`
+- 控制台「留言与提问」可回复/删除留言、回复匿名提问并设为公开；「卡片管理」可编辑首页各卡片内容（密码登录后可用）
+
+## nginx 与权限
+
+- 站点配置：`/etc/nginx/sites-available/default`
+- 修改 nginx 后：`sudo nginx -t && sudo systemctl reload nginx`
+- 静态文件属主 `www-data:www-data`，权限 `u=rwX,g=rX,o=rX`
+- 页面 CSS/JS 在服务器端设置 7 天缓存；改样式后浏览器不更新就强制刷新（Ctrl+F5）
+- 配色为粉/蓝/白；favicon 为 `/assets/favicon.svg`；控制台密码登录不变
+- 访问统计：Cloudflare Web Analytics（首页 `<head>` 里的 `beacon.min.js`，token 为 Cloudflare 该站点的 site_tag `08d5ab1339c940bd853982470f6863eb`；数据在 Cloudflare 面板 → Web Analytics 查看，不占香橙派资源）
+- 根域名 `cxm.qzz.io` 目前由 DDNS 的 IPv6 直连回源，偶尔可能 522/超时；可在 Cloudflare Tunnel 增加 `cxm.qzz.io` → `http://localhost:80` 彻底稳定
+
+## 同步修改
+
+在香橙派上直接改 `/var/www/html/` 即可；若改了本机 `/home/cui/home-monitor/site/`，再同步过去：
+
+```bash
+scp -r /home/cui/home-monitor/site/. cui@192.168.0.100:/tmp/site-new/
+ssh cui@192.168.0.100 'sudo cp -r /tmp/site-new/. /var/www/html/ && sudo chown -R www-data:www-data /var/www/html'
+```

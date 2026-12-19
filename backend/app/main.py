@@ -1606,9 +1606,10 @@ def public_comments_config() -> dict[str, Any]:
                 )
     except Exception:
         pass
-    with _giscus_lock:
-        _giscus_cache["ts"] = now()
-        _giscus_cache["data"] = result
+    if result.get("ready"):
+        with _giscus_lock:
+            _giscus_cache["ts"] = now()
+            _giscus_cache["data"] = result
     return result
 
 
