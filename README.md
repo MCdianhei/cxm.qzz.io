@@ -88,6 +88,21 @@ MCdianhei 的个人站点：记录一些服务器、网络和日常折腾，也�
 └── README.md
 ```
 
+## 更新与缓存（重要）
+
+改了 `index.html`、`assets/style.css`、`assets/i18n.js` 或 `assets/config.js` 后，部署前先运行：
+
+```bash
+python3 site/version_assets.py
+```
+
+该脚本会：
+- 给 `style.css` / `i18n.js` / `config.js` 的引用自动加内容哈希 `?v=xxxx`；
+- 同步 `en/fr/es/ru/ar/index.html` 与 `404.html`；
+- 自动更新 `sw.js` 的缓存版本号和预缓存地址（旧缓存自动清理）。
+
+Service Worker 的导航策略为「短超时网络优先 + 缓存兜底 + 后台更新」：源站正常时总是拿到最新 HTML；回源超时或断网时立即使用缓存外壳；新版部署后浏览器会自动更新 SW 并刷新一次，配合哈希版本号避免 CSS/JS 旧缓存问题。
+
 ## 快速开始（类似 Typecho 的安装流程）
 
 ### 1. 准备后端

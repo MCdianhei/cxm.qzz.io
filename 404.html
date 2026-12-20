@@ -38,7 +38,7 @@
   <link rel="alternate" hreflang="x-default" id="altDefault" href="https://cxm.qzz.io/">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preload" as="image" href="/assets/logo.svg">
-  <link rel="stylesheet" href="/assets/style.css?v=20261223">
+  <link rel="stylesheet" href="/assets/style.css?v=df30379112">
 </head>
 <body>
   <header class="topbar">
@@ -127,8 +127,8 @@
     </div>
   </div>
 
-  <script src="/assets/config.js"></script>
-  <script src="/assets/i18n.js?v=20261223"></script>
+  <script src="/assets/config.js?v=898196f443"></script>
+  <script src="/assets/i18n.js?v=210facc14f"></script>
   <script type="application/ld+json" id="jsonLd">{}</script>
   <script>
   (function () {
@@ -2379,8 +2379,15 @@
         viewport.innerHTML = '<div class="card active"><p class="eyebrow">ERROR</p><h2>' + T('页面加载失败', 'Failed to load page') + '</h2><p>' + T('请稍后刷新重试。', 'Please refresh and try again later.') + '</p></div>';
       });
     if ('serviceWorker' in navigator) {
+      var swHadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!swHadController) { swHadController = true; return; }
+        window.location.reload();
+      });
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('/sw.js').catch(function () {});
+        navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          try { reg.update(); } catch (_) {}
+        }).catch(function () {});
       });
     }
   })();
