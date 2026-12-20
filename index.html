@@ -20,7 +20,7 @@
   <link rel="alternate" hreflang="zh-CN" href="https://cxm.qzz.io/">
   <link rel="alternate" hreflang="en" href="https://cxm.qzz.io/en/">
   <link rel="stylesheet" href="/assets/vendor/leaflet.css">
-  <link rel="stylesheet" href="/assets/style.css?v=20261220">
+  <link rel="stylesheet" href="/assets/style.css?v=20261221">
 </head>
 <body>
   <header class="topbar">
@@ -201,6 +201,12 @@
     function appName(v) {
       if (!v) return '—';
       var s = String(v), l = s.toLowerCase();
+      var cats = {
+        social: T('社交通讯', 'Social'), browser: T('浏览网页', 'Browser'), media: T('影音娱乐', 'Media'),
+        dev: T('开发 / 终端', 'Dev / Terminal'), reading: T('阅读 / 笔记', 'Reading'), game: T('游戏', 'Game'),
+        other: T('其他应用', 'Other'), hidden: T('已隐藏', 'Hidden'), offline: T('离线', 'Offline')
+      };
+      if (cats[l]) return cats[l];
       if (s === '已隐藏' || s === '__hidden__') return T('已隐藏', 'Hidden');
       if (l.indexOf('firefox') >= 0) return 'Firefox';
       if (l.indexOf('chrome') >= 0 || l.indexOf('chromium') >= 0) return 'Chrome';
@@ -282,12 +288,25 @@
     function renderStatus(card) {
       return cardShell(card,
         '<h2>' + esc(card.heading || card.title) + '</h2>' +
+        '<div class="now-strip" id="nowStrip">' +
+          '<div class="now-item"><span class="now-ico">' + svgIcon('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>') + '</span>' +
+            '<div class="now-body"><span class="now-k">' + T('正在听', 'Listening') + '</span><span class="now-v" data-st="listening">—</span></div></div>' +
+          '<div class="now-item"><span class="now-ico">' + svgIcon('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>') + '</span>' +
+            '<div class="now-body"><span class="now-k">' + T('正在做', 'Doing') + '</span><span class="now-v" data-st="activity">—</span></div></div>' +
+        '</div>' +
         '<div class="status-grid">' +
           '<div class="stat wide"><span class="label">' + T('所在地区', 'Region') + '</span><span class="value" data-st="city">' + T('加载中…', 'Loading…') + '</span></div>' +
           '<div class="stat"><span class="label">' + T('海拔', 'Altitude') + '</span><span class="value" data-st="altitude">—</span></div>' +
           '<div class="stat"><span class="label">' + T('手机电量', 'Phone battery') + '</span><span class="value" data-st="battery">—</span></div>' +
-          '<div class="stat"><span class="label">' + T('手机应用', 'Phone app') + '</span><span class="value" data-st="phone-app">—</span></div>' +
-          '<div class="stat"><span class="label">' + T('电脑应用', 'PC app') + '</span><span class="value" data-st="pc-app">—</span></div>' +
+          '<div class="stat"><span class="label">' + T('手机使用类别', 'Phone use') + '</span><span class="value" data-st="phone-app">—</span></div>' +
+          '<div class="stat"><span class="label">' + T('电脑使用类别', 'PC use') + '</span><span class="value" data-st="pc-app">—</span></div>' +
+        '</div>' +
+        '<div class="dev-panel" id="deviceStatus">' +
+          '<div class="dev-head"><span class="dev-col">' + T('设备状态', 'Devices') + '</span><span class="dev-col r">' + T('状态', 'Status') + '</span></div>' +
+          '<div class="dev-row" data-dev="phone"><div class="dev-main"><span class="dev-name">' + T('手机', 'Phone') + '</span><span class="dev-sub" data-dev-st="phone-sub">—</span></div>' +
+            '<div class="dev-side"><span class="dev-badge" data-dev-st="phone-state">—</span><span class="dev-sub" data-dev-st="phone-battery">—</span></div></div>' +
+          '<div class="dev-row" data-dev="pc"><div class="dev-main"><span class="dev-name">' + T('电脑', 'PC') + '</span><span class="dev-sub" data-dev-st="pc-sub">—</span></div>' +
+            '<div class="dev-side"><span class="dev-badge" data-dev-st="pc-state">—</span><span class="dev-sub" data-dev-st="pc-battery">—</span></div></div>' +
         '</div>' +
         '<div class="map-box"><div id="statusMap"></div></div>' +
         '<p class="map-note">' + esc(card.body || '') + '</p>' +
@@ -579,6 +598,57 @@
     }
 
     // ---------------- status card ----------------
+    function activityText(v) {
+      var s = String(v || '').trim();
+      var map = {
+        active: T('正在使用手机', 'Using phone'), resting: T('休息中', 'Resting'),
+        charging: T('充电中', 'Charging'), paused: T('已暂停共享', 'Sharing paused'),
+        offline: T('离线', 'Offline')
+      };
+      return map[s.toLowerCase()] || s || '—';
+    }
+    function netText(v) {
+      var map = { wifi: T('Wi-Fi', 'Wi-Fi'), cellular: T('蜂窝网络', 'Cellular'), ethernet: T('有线网络', 'Ethernet'), none: T('无网络', 'Offline'), other: T('其他网络', 'Other') };
+      return map[String(v || '').toLowerCase()] || (v || '—');
+    }
+    function renderDeviceRow(kind, dev) {
+      dev = dev || {};
+      function set(st, text) {
+        var el = document.querySelector('[data-dev-st="' + kind + '-' + st + '"]');
+        if (el) el.textContent = text;
+      }
+      var online = !!dev.online;
+      var paused = !!dev.paused;
+      var state = paused ? T('已暂停', 'Paused') : (online ? (kind === 'pc' ? T('在线', 'Online') : activityText(dev.state)) : T('离线', 'Offline'));
+      set('state', state);
+      var row = document.querySelector('.dev-row[data-dev="' + kind + '"]');
+      if (row) {
+        row.classList.toggle('is-online', online && !paused);
+        row.classList.toggle('is-paused', paused);
+        var badge = row.querySelector('.dev-badge');
+        if (badge) badge.className = 'dev-badge' + (paused ? ' paused' : (online ? ' online' : ''));
+      }
+      var subParts = [];
+      if (dev.client_version) subParts.push('v' + dev.client_version);
+      if (dev.last_seen) subParts.push(T('最近在线 ', 'Seen ') + fmtTime(dev.last_seen));
+      if (kind === 'phone') {
+        if (dev.network) subParts.push(netText(dev.network));
+        if (typeof dev.storage_percent === 'number') subParts.push(T('存储已用 ', 'Storage ') + Math.round(dev.storage_percent) + '%');
+        if (typeof dev.screen_usage_min === 'number') subParts.push(T('今日屏时 ', 'Screen today ') + Math.round(dev.screen_usage_min) + T(' 分钟', ' min'));
+      }
+      set('sub', subParts.join(' · ') || T('暂无数据', 'No data'));
+      if (kind === 'phone') {
+        if (typeof dev.battery === 'number' && dev.battery >= 0) {
+          set('battery', dev.battery + '%' + (dev.charging ? T(' · 充电', ' · chg') : ''));
+        } else {
+          set('battery', '—');
+        }
+      } else if (dev.app_category) {
+        set('battery', appName(dev.app_category));
+      } else {
+        set('battery', '');
+      }
+    }
     function renderSummary(d) {
       function setSt(key, text) {
         var el = document.querySelector('[data-st="' + key + '"]');
@@ -594,6 +664,25 @@
       }
       setSt('phone-app', appName(d.phone_app));
       setSt('pc-app', appName(d.pc_app));
+      var listening = d.listening;
+      if (listening && listening.title) {
+        setSt('listening', listening.title + (listening.artist ? ' — ' + listening.artist : ''));
+      } else {
+        setSt('listening', d.phone_paused ? T('已暂停', 'Paused') : T('没有在播放', 'Nothing playing'));
+      }
+      setSt('activity', d.phone_paused ? T('已暂停共享', 'Sharing paused') : activityText(d.activity || d.phone_activity));
+      var devices = Array.isArray(d.devices) ? d.devices : [];
+      var phoneDev = devices.find(function (x) { return x && x.kind === 'phone'; }) || {
+        online: d.phone_online, paused: d.phone_paused, state: d.phone_state, last_seen: d.phone_last_seen,
+        battery: d.phone_battery, charging: d.phone_charging, client_version: d.phone_version,
+        network: d.phone_network, storage_percent: d.phone_storage_percent,
+        screen_usage_min: d.phone_screen_usage_min, app_category: d.phone_app
+      };
+      var pcDev = devices.find(function (x) { return x && x.kind === 'pc'; }) || {
+        online: d.pc_online, app_category: d.pc_app
+      };
+      renderDeviceRow('phone', phoneDev);
+      renderDeviceRow('pc', pcDev);
       var t = d.location_updated_at || d.updated_at;
       setSt('updated', t ? T('更新于 ', 'Updated ') + fmtTime(t) : '');
     }

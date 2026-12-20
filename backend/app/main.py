@@ -58,6 +58,10 @@ CF_API_KEY = os.environ.get("MONITOR_CF_API_KEY", "")
 CF_AUTH_EMAIL = os.environ.get("MONITOR_CF_AUTH_EMAIL", "")
 CF_AI_MODEL = os.environ.get("MONITOR_CF_AI_MODEL", "@cf/meta/llama-3.1-8b-instruct")
 SCREENSHOT_RETENTION_DAYS = int(os.environ.get("MONITOR_SCREENSHOT_RETENTION_DAYS", "30"))
+GITHUB_TOKEN = os.environ.get("MONITOR_GITHUB_TOKEN", "")
+GISCUS_WEBHOOK_SECRET = os.environ.get("MONITOR_GISCUS_WEBHOOK_SECRET", "")
+GISCUS_POLL_INTERVAL = int(os.environ.get("MONITOR_GISCUS_POLL_INTERVAL", "300"))
+PAIRING_TTL_SEC = int(os.environ.get("MONITOR_PAIRING_TTL", "600"))
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "moving_interval_sec": 30,
@@ -80,6 +84,7 @@ _visits_lock = threading.Lock()
 _server_cache: dict[str, Any] = {"ts": 0.0, "data": None}
 _server_lock = threading.Lock()
 _ws_lock = asyncio.Lock()
+_main_loop: asyncio.AbstractEventLoop | None = None
 
 
 def now() -> float:
@@ -247,16 +252,125 @@ def _init_schema(conn: sqlite3.Connection) -> None:
             thumb_filename TEXT NOT NULL DEFAULT '',
             created_at REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS pairing_codes (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            platform TEXT NOT NULL DEFAULT 'android',
+            created_at REAL NOT NULL,
+            expires_at REAL NOT NULL,
+            used_at REAL,
+            device_id INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS app_notifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            type TEXT NOT NULL,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL DEFAULT '',
+            link TEXT NOT NULL DEFAULT '',
+            ref_type TEXT,
+            ref_id INTEGER,
+            dedup_key TEXT,
+            count INTEGER NOT NULL DEFAULT 1,
+            read_at REAL,
+            pushed_at REAL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS geofences (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            lat REAL NOT NULL,
+            lon REAL NOT NULL,
+            radius_m REAL NOT NULL DEFAULT 150,
+            public_label INTEGER NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS geofence_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+            geofence_id INTEGER,
+            name TEXT NOT NULL DEFAULT '',
+            event TEXT NOT NULL,
+            lat REAL,
+            lon REAL,
+            ts REAL NOT NULL,
+            created_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS remote_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL DEFAULT 'location',
+            status TEXT NOT NULL DEFAULT 'pending',
+            error TEXT,
+            result_json TEXT,
+            created_at REAL NOT NULL,
+            completed_at REAL
+        );
         CREATE INDEX IF NOT EXISTS idx_locations_device_ts ON locations(device_id, ts DESC);
         CREATE INDEX IF NOT EXISTS idx_usage_device_ts ON usage_events(device_id, ts DESC);
         CREATE INDEX IF NOT EXISTS idx_heartbeats_device_ts ON heartbeats(device_id, ts DESC);
         CREATE INDEX IF NOT EXISTS idx_screenshots_device_ts ON screenshots(device_id, ts DESC);
         CREATE INDEX IF NOT EXISTS idx_likes_ip_day ON likes(ip_hash, day);
+        CREATE INDEX IF NOT EXISTS idx_app_notif_created ON app_notifications(created_at DESC);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_app_notif_dedup ON app_notifications(dedup_key) WHERE dedup_key IS NOT NULL AND dedup_key != '';
         """
     )
     cols = [r[1] for r in conn.execute("PRAGMA table_info(heartbeats)").fetchall()]
     if "last_error" not in cols:
         conn.execute("ALTER TABLE heartbeats ADD COLUMN last_error TEXT")
+    hb_new_cols = {
+        "idle_seconds": "REAL",
+        "media_title": "TEXT",
+        "media_artist": "TEXT",
+        "media_playing": "INTEGER",
+        "media_source": "TEXT",
+        "manual_status": "TEXT",
+        "storage_total_gb": "REAL",
+        "storage_free_gb": "REAL",
+        "storage_percent": "REAL",
+        "screen_usage_min": "INTEGER",
+        "signal": "TEXT",
+        "steps": "INTEGER",
+        "paused": "INTEGER NOT NULL DEFAULT 0",
+    }
+    for col, ctype in hb_new_cols.items():
+        if col not in cols:
+            conn.execute(f"ALTER TABLE heartbeats ADD COLUMN {col} {ctype}")
+    dev_cols = [r[1] for r in conn.execute("PRAGMA table_info(devices)").fetchall()]
+    dev_new_cols = {
+        "platform": "TEXT NOT NULL DEFAULT ''",
+        "is_owner": "INTEGER NOT NULL DEFAULT 0",
+        "revoked": "INTEGER NOT NULL DEFAULT 0",
+        "client_version": "TEXT NOT NULL DEFAULT ''",
+        "paired_at": "REAL",
+    }
+    for col, ctype in dev_new_cols.items():
+        if col not in dev_cols:
+            conn.execute(f"ALTER TABLE devices ADD COLUMN {col} {ctype}")
+    if "platform" not in dev_cols:
+        # Existing owner phone gets owner-App endpoints; PC stays a plain device.
+        conn.execute("UPDATE devices SET platform='android', is_owner=1 WHERE id=2")
+        conn.execute("UPDATE devices SET platform='pc' WHERE id=3")
+    post_cols = [r[1] for r in conn.execute("PRAGMA table_info(posts)").fetchall()]
+    post_new_cols = {
+        "source": "TEXT NOT NULL DEFAULT 'console'",
+        "client_uid": "TEXT NOT NULL DEFAULT ''",
+        "device_id": "INTEGER",
+    }
+    for col, ctype in post_new_cols.items():
+        if col not in post_cols:
+            conn.execute(f"ALTER TABLE posts ADD COLUMN {col} {ctype}")
+    if post_cols:
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_posts_client_uid ON posts(device_id, client_uid) "
+            "WHERE client_uid IS NOT NULL AND client_uid != ''"
+        )
+    photo_cols2 = [r[1] for r in conn.execute("PRAGMA table_info(photos)").fetchall()]
+    for col, ctype in {"source": "TEXT NOT NULL DEFAULT 'console'", "device_id": "INTEGER"}.items():
+        if photo_cols2 and col not in photo_cols2:
+            conn.execute(f"ALTER TABLE photos ADD COLUMN {col} {ctype}")
     msg_cols = [r[1] for r in conn.execute("PRAGMA table_info(messages)").fetchall()]
     if "reply" not in msg_cols:
         conn.execute("ALTER TABLE messages ADD COLUMN reply TEXT")
@@ -341,6 +455,7 @@ def device_to_dict(row: sqlite3.Row, online: bool | None = None) -> dict[str, An
     last_seen = row["last_seen"]
     if online is None:
         online = bool(last_seen and now() - last_seen < 15 and row["id"] in _ws_connections)
+    keys = row.keys()
     return {
         "id": row["id"],
         "name": row["name"],
@@ -350,6 +465,10 @@ def device_to_dict(row: sqlite3.Row, online: bool | None = None) -> dict[str, An
         "last_seen": last_seen,
         "last_seen_iso": iso(last_seen),
         "online": online,
+        "platform": (row["platform"] if "platform" in keys else "") or "",
+        "is_owner": bool(row["is_owner"]) if "is_owner" in keys else False,
+        "revoked": bool(row["revoked"]) if "revoked" in keys else False,
+        "client_version": (row["client_version"] if "client_version" in keys else "") or "",
     }
 
 
@@ -375,18 +494,37 @@ def require_viewer(authorization: str | None = Header(default=None)) -> None:
         raise HTTPException(401, "invalid token")
 
 
+def _device_token_from_headers(x_device_token: str | None, authorization: str | None) -> str:
+    token = x_device_token or ""
+    if not token and authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+    return token
+
+
 def get_device(
     x_device_token: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
 ) -> sqlite3.Row:
-    token = x_device_token or ""
-    if not token and authorization and authorization.lower().startswith("bearer "):
-        token = authorization[7:].strip()
+    token = _device_token_from_headers(x_device_token, authorization)
     if not token:
         raise HTTPException(401, "device token required")
     row = q1("SELECT * FROM devices WHERE token = ?", (token,))
-    if row is None:
+    if row is None or (row["revoked"] if "revoked" in row.keys() else 0):
         raise HTTPException(401, "invalid device token")
+    return row
+
+
+def get_owner_device(
+    x_device_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+) -> sqlite3.Row:
+    """Owner-facing App endpoints: paired device tokens with owner permission."""
+    token = _device_token_from_headers(x_device_token, authorization)
+    if not token:
+        raise HTTPException(401, "owner device token required")
+    row = q1("SELECT * FROM devices WHERE token = ?", (token,))
+    if row is None or not row["is_owner"] or row["revoked"]:
+        raise HTTPException(403, "owner device permission required")
     return row
 
 
@@ -539,7 +677,7 @@ def cleanup_old_data() -> dict[str, int]:
         counts["screenshot_requests"] = conn.execute(
             "DELETE FROM screenshot_requests WHERE created_at < ?", (shot_cutoff,)
         ).rowcount
-        for table in ("locations", "usage_events", "heartbeats", "notifications"):
+        for table in ("locations", "usage_events", "heartbeats", "notifications", "app_notifications", "geofence_events", "remote_requests"):
             counts[table] = conn.execute(
                 f"DELETE FROM {table} WHERE created_at < ?", (data_cutoff,)
             ).rowcount
@@ -610,6 +748,121 @@ def _notify_telegram_async(text: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Unified notification center + owner device push (no FCM, WS + polling)
+# ---------------------------------------------------------------------------
+
+
+def _notif_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    d = dict(row)
+    d["read"] = d.get("read_at") is not None
+    return d
+
+
+def _unread_notifications() -> int:
+    row = q1("SELECT COUNT(*) AS c FROM app_notifications WHERE read_at IS NULL")
+    return int(row["c"]) if row else 0
+
+
+def _owner_device_ids() -> list[int]:
+    return [int(r["id"]) for r in q("SELECT id FROM devices WHERE is_owner = 1 AND revoked = 0")]
+
+
+def _push_ws_threadsafe(device_ids: list[int], payload: dict[str, Any]) -> int:
+    loop = _main_loop
+    if loop is None or not loop.is_running():
+        return 0
+    try:
+        running = asyncio.get_running_loop()
+    except RuntimeError:
+        running = None
+    sent = 0
+    for did in device_ids:
+        if did not in _ws_connections:
+            continue
+        try:
+            if running is loop:
+                asyncio.create_task(ws_send(did, payload))
+                sent += 1
+            else:
+                fut = asyncio.run_coroutine_threadsafe(ws_send(did, payload), loop)
+                if fut.result(timeout=2):
+                    sent += 1
+        except Exception:
+            pass
+    return sent
+
+
+def _push_owner_notification(notif: dict[str, Any]) -> int:
+    payload = {
+        "type": "owner_notification",
+        "notification": notif,
+        "unread": _unread_notifications(),
+    }
+    return _push_ws_threadsafe(_owner_device_ids(), payload)
+
+
+def _add_app_notification(
+    ntype: str,
+    title: str,
+    body: str = "",
+    link: str = "",
+    ref_type: str = "",
+    ref_id: int | None = None,
+    dedup_key: str = "",
+    aggregate: bool = False,
+    push_interval_sec: float = 0.0,
+) -> dict[str, Any]:
+    """Insert (or aggregate) a notification and push it to owner devices over WS.
+
+    High-frequency events (e.g. likes) pass aggregate=True + dedup_key so a single
+    row per day is updated and phone pushes are throttled by push_interval_sec.
+    """
+    ts = now()
+    should_push = True
+    with _db_lock:
+        conn = db()
+        existing = None
+        if dedup_key:
+            existing = conn.execute("SELECT * FROM app_notifications WHERE dedup_key = ?", (dedup_key,)).fetchone()
+        if existing is not None and aggregate:
+            last_push = float(existing["pushed_at"] or 0)
+            should_push = push_interval_sec <= 0 or ts - last_push >= push_interval_sec
+            new_count = int(existing["count"] or 1) + 1
+            new_body = body.replace("{count}", str(new_count)) if "{count}" in body else body
+            conn.execute(
+                "UPDATE app_notifications SET count = ?, body = ?, updated_at = ?, "
+                "pushed_at = CASE WHEN ? THEN ? ELSE pushed_at END WHERE id = ?",
+                (new_count, new_body, ts, 1 if should_push else 0, ts, existing["id"]),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM app_notifications WHERE id = ?", (existing["id"],)).fetchone()
+        elif existing is not None:
+            row = existing
+            should_push = False
+        else:
+            cur = conn.execute(
+                "INSERT INTO app_notifications(type, title, body, link, ref_type, ref_id, dedup_key, pushed_at, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (
+                    ntype, title, body, link, ref_type or None, ref_id, dedup_key or None,
+                    ts if should_push else None, ts, ts,
+                ),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM app_notifications WHERE id = ?", (cur.lastrowid,)).fetchone()
+    notif = _notif_dict(row)
+    assert notif is not None
+    if should_push:
+        try:
+            _push_owner_notification(notif)
+        except Exception:
+            pass
+    return notif
+
+
+# ---------------------------------------------------------------------------
 # Models
 # ---------------------------------------------------------------------------
 
@@ -622,6 +875,66 @@ class HeartbeatIn(BaseModel):
     sharing_active: bool | None = None
     app_version: str | None = None
     last_error: str | None = None
+    ts: float | None = None
+    platform: str | None = None
+    paused: bool | None = None
+    idle_seconds: float | None = None
+    media_title: str | None = Field(default=None, max_length=200)
+    media_artist: str | None = Field(default=None, max_length=200)
+    media_playing: bool | None = None
+    media_source: str | None = Field(default=None, max_length=80)
+    manual_status: str | None = Field(default=None, max_length=80)
+    storage_total_gb: float | None = None
+    storage_free_gb: float | None = None
+    storage_percent: float | None = None
+    screen_usage_min: int | None = None
+    signal: str | None = Field(default=None, max_length=40)
+    steps: int | None = None
+
+
+class PairCreateIn(BaseModel):
+    name: str = Field(default="我的手机", max_length=64)
+    platform: str = Field(default="android", max_length=20)
+
+
+class PairIn(BaseModel):
+    code: str = Field(min_length=4, max_length=64)
+    name: str = Field(default="", max_length=64)
+    platform: str = Field(default="android", max_length=20)
+    app_version: str = Field(default="", max_length=40)
+
+
+class DeviceRenameIn(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+
+
+class DraftIn(BaseModel):
+    title: str = Field(default="", max_length=120)
+    slug: str = Field(default="", max_length=80)
+    summary: str = Field(default="", max_length=300)
+    content: str = Field(default="", max_length=60000)
+    client_uid: str = Field(default="", max_length=80)
+
+
+class NotificationReadIn(BaseModel):
+    ids: list[int] = Field(default_factory=list)
+    all: bool = False
+
+
+class GeofenceIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    radius_m: float = Field(default=150, ge=20, le=5000)
+    public_label: bool = False
+
+
+class GeofenceEventIn(BaseModel):
+    geofence_id: int | None = None
+    name: str = Field(default="", max_length=60)
+    event: str = Field(default="arrive", max_length=20)
+    lat: float | None = None
+    lon: float | None = None
     ts: float | None = None
 
 
@@ -765,19 +1078,24 @@ app.add_middleware(
 
 
 _retention_task: asyncio.Task | None = None
+_giscus_task: asyncio.Task | None = None
 
 
 @app.on_event("startup")
 async def startup() -> None:
+    global _main_loop, _retention_task, _giscus_task
     db()
-    global _retention_task
+    _main_loop = asyncio.get_running_loop()
     _retention_task = asyncio.create_task(_retention_loop())
+    _giscus_task = asyncio.create_task(_giscus_poll_loop())
 
 
 @app.on_event("shutdown")
 async def shutdown() -> None:
     if _retention_task is not None:
         _retention_task.cancel()
+    if _giscus_task is not None:
+        _giscus_task.cancel()
 
 
 # ---------------------------------------------------------------------------
@@ -824,8 +1142,11 @@ def auth_logout(authorization: str | None = Header(default=None)) -> dict[str, A
 def device_heartbeat(payload: HeartbeatIn, device: sqlite3.Row = Depends(get_device)) -> dict[str, Any]:
     ts = payload.ts or now()
     execute(
-        """INSERT INTO heartbeats(device_id, ts, battery, charging, network, screen_on, sharing_active, app_version, last_error, created_at)
-           VALUES(?,?,?,?,?,?,?,?,?,?)""",
+        """INSERT INTO heartbeats(device_id, ts, battery, charging, network, screen_on, sharing_active,
+               app_version, last_error, created_at, paused, idle_seconds, media_title, media_artist,
+               media_playing, media_source, manual_status, storage_total_gb, storage_free_gb,
+               storage_percent, screen_usage_min, signal, steps)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             device["id"],
             ts,
@@ -837,9 +1158,28 @@ def device_heartbeat(payload: HeartbeatIn, device: sqlite3.Row = Depends(get_dev
             payload.app_version,
             payload.last_error,
             now(),
+            None if payload.paused is None else int(payload.paused),
+            payload.idle_seconds,
+            payload.media_title,
+            payload.media_artist,
+            None if payload.media_playing is None else int(payload.media_playing),
+            payload.media_source,
+            payload.manual_status,
+            payload.storage_total_gb,
+            payload.storage_free_gb,
+            payload.storage_percent,
+            payload.screen_usage_min,
+            payload.signal,
+            payload.steps,
         ),
     )
-    execute("UPDATE devices SET last_seen = ? WHERE id = ?", (now(), device["id"]))
+    platform = (payload.platform or "").strip()[:20]
+    version = (payload.app_version or "").strip()[:40]
+    execute(
+        "UPDATE devices SET last_seen = ?, platform = CASE WHEN ? != '' THEN ? ELSE platform END, "
+        "client_version = CASE WHEN ? != '' THEN ? ELSE client_version END WHERE id = ?",
+        (now(), platform, platform, version, version, device["id"]),
+    )
     return {"ok": True, "server_time": now(), "config": get_device_config(device)}
 
 
@@ -958,18 +1298,52 @@ async def device_ws(ws: WebSocket, token: str | None = Query(default=None)) -> N
                 continue
             if mtype == "command_result":
                 rid = msg.get("id")
+                kind = str(msg.get("kind") or "screenshot")
                 if rid:
                     ok = bool(msg.get("ok"))
-                    execute(
-                        "UPDATE screenshot_requests SET status=?, error=?, completed_at=? WHERE id=? AND device_id=?",
-                        (
-                            "done" if ok else "failed",
-                            None if ok else str(msg.get("error") or "failed"),
-                            now(),
-                            rid,
-                            device_id,
-                        ),
-                    )
+                    error = None if ok else str(msg.get("error") or "failed")
+                    if kind == "location":
+                        data = msg.get("data") if isinstance(msg.get("data"), dict) else {}
+                        execute(
+                            "UPDATE remote_requests SET status=?, error=?, result_json=?, completed_at=? WHERE id=? AND device_id=?",
+                            (
+                                "done" if ok else "failed",
+                                error,
+                                json.dumps(data, ensure_ascii=False) if ok else None,
+                                now(),
+                                rid,
+                                device_id,
+                            ),
+                        )
+                        if ok:
+                            try:
+                                lat = float(data.get("lat"))
+                                lon = float(data.get("lon"))
+                                execute(
+                                    "INSERT INTO locations(device_id, ts, lat, lon, accuracy, altitude, speed, bearing, provider, battery, charging, created_at) "
+                                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                                    (
+                                        device_id, now(), lat, lon, data.get("accuracy"), data.get("altitude"),
+                                        data.get("speed"), data.get("bearing"), "remote", None, None, now(),
+                                    ),
+                                )
+                            except Exception:
+                                pass
+                        else:
+                            _add_app_notification(
+                                "device", "位置请求被拒绝", error or "",
+                                link="/monitor/#devices", ref_type="device", ref_id=device_id,
+                            )
+                    else:
+                        execute(
+                            "UPDATE screenshot_requests SET status=?, error=?, completed_at=? WHERE id=? AND device_id=?",
+                            ("done" if ok else "failed", error, now(), rid, device_id),
+                        )
+                        if not ok:
+                            _add_app_notification(
+                                "device", "截图请求未完成", error or "",
+                                link="/monitor/#devices", ref_type="device", ref_id=device_id,
+                            )
                 continue
             execute("UPDATE devices SET last_seen = ? WHERE id = ?", (now(), device_id))
     except WebSocketDisconnect:
@@ -1004,7 +1378,167 @@ def admin_create_device(payload: DeviceCreate) -> dict[str, Any]:
 @app.get("/api/v1/admin/devices", dependencies=[Depends(require_viewer)])
 def admin_list_devices() -> dict[str, Any]:
     rows = q("SELECT * FROM devices ORDER BY id")
-    return {"devices": [device_to_dict(r) for r in rows]}
+    out = []
+    for r in rows:
+        d = device_to_dict(r)
+        hb = q1("SELECT battery, charging, network, paused, screen_on FROM heartbeats WHERE device_id=? ORDER BY ts DESC LIMIT 1", (r["id"],))
+        if hb is not None:
+            d["battery"] = hb["battery"]
+            d["charging"] = bool(hb["charging"]) if hb["charging"] is not None else None
+            d["network"] = hb["network"]
+            d["paused"] = bool(hb["paused"])
+        out.append(d)
+    return {"devices": out}
+
+
+@app.post("/api/v1/admin/pairing-codes", dependencies=[Depends(require_admin)])
+def admin_create_pairing(payload: PairCreateIn) -> dict[str, Any]:
+    ts = now()
+    code = secrets.token_hex(4).upper()  # 8 hex chars, one-time, short-lived
+    expires = ts + PAIRING_TTL_SEC
+    execute(
+        "INSERT INTO pairing_codes(code, name, platform, created_at, expires_at) VALUES(?,?,?,?,?)",
+        (code, payload.name.strip() or "我的手机", payload.platform.strip()[:20] or "android", ts, expires),
+    )
+    return {"ok": True, "code": code, "expires_at": expires, "expires_at_iso": iso(expires), "ttl_sec": PAIRING_TTL_SEC}
+
+
+@app.post("/api/v1/pair")
+def device_pair(payload: PairIn, request: Request) -> dict[str, Any]:
+    _check_rate("pair", request, min_interval=3.0)
+    code = payload.code.strip().upper()
+    row = q1("SELECT * FROM pairing_codes WHERE code = ?", (code,))
+    if row is None:
+        raise HTTPException(400, "配对码无效")
+    if row["used_at"] is not None:
+        raise HTTPException(400, "配对码已使用，请在控制台重新生成")
+    if float(row["expires_at"]) < now():
+        raise HTTPException(400, "配对码已过期，请在控制台重新生成")
+    ts = now()
+    token = secrets.token_urlsafe(24)
+    name = (payload.name.strip() or row["name"] or "我的手机")[:64]
+    platform = (payload.platform.strip() or row["platform"] or "android")[:20]
+    did = execute(
+        "INSERT INTO devices(name, token, config_json, created_at, platform, is_owner, client_version, paired_at) "
+        "VALUES(?,?,?,?,?,1,?,?)",
+        (name, token, "{}", ts, platform, payload.app_version.strip()[:40], ts),
+    )
+    execute("UPDATE pairing_codes SET used_at = ?, device_id = ? WHERE code = ?", (ts, did, code))
+    return {
+        "ok": True,
+        "device_id": did,
+        "name": name,
+        "token": token,
+        "role": "owner",
+        "platform": platform,
+    }
+
+
+@app.get("/api/v1/owner/me")
+def owner_me(device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    d = device_to_dict(device)
+    d["role"] = "owner"
+    return d
+
+
+@app.get("/api/v1/owner/dashboard")
+def owner_dashboard(device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    pending_row = q1("SELECT COUNT(*) AS c FROM messages WHERE approved = 0")
+    likes_row = q1("SELECT COUNT(*) AS c FROM likes")
+    drafts_row = q1("SELECT COUNT(*) AS c FROM posts WHERE published = 0")
+    latest_q = q1("SELECT id, content, created_at FROM questions ORDER BY id DESC LIMIT 1")
+    latest_m = q1("SELECT id, name, content, created_at FROM messages ORDER BY id DESC LIMIT 1")
+    latest_n = q1("SELECT * FROM app_notifications ORDER BY id DESC LIMIT 1")
+    visits_total = 0
+    try:
+        v = public_visits(days=7)
+        visits_total = int(v.get("total_visits") or 0)
+        visits_points = v.get("points") or []
+        today_visits = int(visits_points[-1]["visits"]) if visits_points else 0
+    except Exception:
+        today_visits = 0
+        visits_points = []
+    hb = q1("SELECT * FROM heartbeats WHERE device_id=? ORDER BY ts DESC LIMIT 1", (device["id"],))
+    return {
+        "unread_notifications": _unread_notifications(),
+        "pending_messages": int(pending_row["c"]) if pending_row else 0,
+        "total_likes": int(likes_row["c"]) if likes_row else 0,
+        "drafts": int(drafts_row["c"]) if drafts_row else 0,
+        "visits_7d": visits_total,
+        "visits_today": today_visits,
+        "visits_points": visits_points,
+        "latest_question": dict(latest_q) if latest_q else None,
+        "latest_message": dict(latest_m) if latest_m else None,
+        "latest_notification": _notif_dict(latest_n),
+        "sharing": {
+            "online": bool(device["id"] in _ws_connections),
+            "paused": bool(hb["paused"]) if hb is not None else False,
+            "last_seen": device["last_seen"],
+            "battery": hb["battery"] if hb is not None else None,
+        },
+        "updated_at": now(),
+    }
+
+
+@app.patch("/api/v1/admin/devices/{device_id}", dependencies=[Depends(require_admin)])
+def admin_rename_device(device_id: int, payload: DeviceRenameIn) -> dict[str, Any]:
+    row = q1("SELECT * FROM devices WHERE id = ?", (device_id,))
+    if row is None:
+        raise HTTPException(404, "device not found")
+    execute("UPDATE devices SET name = ? WHERE id = ?", (payload.name.strip(), device_id))
+    row2 = q1("SELECT * FROM devices WHERE id = ?", (device_id,))
+    assert row2 is not None
+    return {"ok": True, "device": device_to_dict(row2)}
+
+
+@app.post("/api/v1/admin/devices/{device_id}/rotate-token", dependencies=[Depends(require_admin)])
+async def admin_rotate_device_token(device_id: int) -> dict[str, Any]:
+    row = q1("SELECT * FROM devices WHERE id = ?", (device_id,))
+    if row is None:
+        raise HTTPException(404, "device not found")
+    token = secrets.token_urlsafe(24)
+    execute("UPDATE devices SET token = ?, revoked = 0 WHERE id = ?", (token, device_id))
+    ws = _ws_connections.get(device_id)
+    if ws is not None:
+        try:
+            await ws.close(code=4401)
+        except Exception:
+            pass
+    return {"ok": True, "token": token, "device_id": device_id}
+
+
+@app.post("/api/v1/admin/devices/{device_id}/revoke", dependencies=[Depends(require_admin)])
+async def admin_revoke_device(device_id: int) -> dict[str, Any]:
+    row = q1("SELECT * FROM devices WHERE id = ?", (device_id,))
+    if row is None:
+        raise HTTPException(404, "device not found")
+    token = secrets.token_urlsafe(24)
+    execute("UPDATE devices SET token = ?, revoked = 1 WHERE id = ?", (token, device_id))
+    ws = _ws_connections.get(device_id)
+    if ws is not None:
+        try:
+            await ws.close(code=4401)
+        except Exception:
+            pass
+    return {"ok": True, "revoked": True}
+
+
+@app.delete("/api/v1/admin/devices/{device_id}", dependencies=[Depends(require_admin)])
+async def admin_delete_device(device_id: int) -> dict[str, Any]:
+    row = q1("SELECT * FROM devices WHERE id = ?", (device_id,))
+    if row is None:
+        raise HTTPException(404, "device not found")
+    ws = _ws_connections.get(device_id)
+    if ws is not None:
+        try:
+            await ws.close(code=4401)
+        except Exception:
+            pass
+    with _db_lock:
+        conn = db()
+        cur = conn.execute("DELETE FROM devices WHERE id = ?", (device_id,))
+        conn.commit()
+    return {"ok": True, "deleted": cur.rowcount}
 
 
 @app.get("/api/v1/admin/devices/{device_id}", dependencies=[Depends(require_viewer)])
@@ -1021,6 +1555,8 @@ def admin_device_detail(device_id: int) -> dict[str, Any]:
     out["latest_location"] = dict(loc) if loc else None
     out["latest_usage"] = dict(usage) if usage else None
     out["latest_screenshot"] = dict(shot) if shot else None
+    out["geofences"] = [dict(r) for r in q("SELECT * FROM geofences WHERE device_id=? ORDER BY id", (device_id,))]
+    out["recent_geofence_events"] = [dict(r) for r in q("SELECT * FROM geofence_events WHERE device_id=? ORDER BY ts DESC LIMIT 10", (device_id,))]
     return out
 
 
@@ -1154,13 +1690,123 @@ def admin_notifications(device_id: int, limit: int = Query(default=50, ge=1, le=
     return {"notifications": [dict(r) for r in rows]}
 
 
+def _public_app_category(pkg: str | None, name: str | None = None) -> str | None:
+    """Coarse public category; exact package / window stays console-only."""
+    p = (pkg or "").lower()
+    n = (name or "").lower()
+    if not p and not n:
+        return None
+    if p == "__hidden__" or n == "已隐藏":
+        return "hidden"
+    joined = p + " " + n
+    if any(k in joined for k in ("wechat", "tencent.mm", "qq", "telegram", "discord", "whatsapp", "weibo", "twitter", "x.com", "bilibili", "instagram", "line", "signal", "mail", "dingtalk", "feishu", "lark")):
+        return "social"
+    if any(k in joined for k in ("firefox", "chrome", "chromium", "edge", "safari", "browser", "via", "quark", "opera")):
+        return "browser"
+    if any(k in joined for k in ("music", "spotify", "netease", "cloudmusic", "kugou", "qqmusic", "podcast", "video", "youtube", "bilibili", "player", "vlc", "mpv", "douyin", "tiktok", "iqiyi", "youku")):
+        return "media"
+    if any(k in joined for k in ("code", "vscode", "jetbrain", "idea", "pycharm", "android-studio", "terminal", "kitty", "alacritty", "wezterm", "konsole", "bash", "zsh", "neovim", "vim", "emacs", "github")):
+        return "dev"
+    if any(k in joined for k in ("reader", "kindle", "books", "notion", "obsidian", "note", "docs", "office", "word", "excel", "pdf", "anki")):
+        return "reading"
+    if any(k in joined for k in ("game", "steam", "minecraft", "genshin")):
+        return "game"
+    return "other"
+
+
+def _pick_phone_pc_devices() -> tuple[sqlite3.Row | None, sqlite3.Row | None]:
+    devices = q("SELECT * FROM devices WHERE revoked = 0 ORDER BY id")
+    phone = None
+    pc = None
+    phone_ts = -1.0
+    pc_ts = -1.0
+    for d in devices:
+        plat = (d["platform"] or "").lower()
+        seen = float(d["last_seen"] or 0)
+        if d["id"] == 3 or plat in ("pc", "linux", "windows", "macos", "desktop"):
+            if pc is None or seen > pc_ts:
+                pc, pc_ts = d, seen
+        elif d["id"] == 2 or plat in ("android", "ios", "phone"):
+            # prefer an explicitly paired Android device, else legacy id 2
+            score = seen + (1e9 if plat in ("android", "ios", "phone") else 0)
+            if phone is None or score > phone_ts:
+                phone, phone_ts = d, score
+    if phone is None:
+        phone = q1("SELECT * FROM devices WHERE id = 2")
+    if pc is None:
+        pc = q1("SELECT * FROM devices WHERE id = 3")
+    return phone, pc
+
+
+def _device_public_state(device: sqlite3.Row | None, kind: str) -> dict[str, Any]:
+    if device is None:
+        return {"id": None, "name": None, "online": False, "last_seen": None, "battery": None,
+                "charging": None, "platform": None, "client_version": None, "paused": False,
+                "network": None, "activity": "offline", "state": "offline", "listening": None,
+                "app_category": None, "storage_percent": None, "screen_usage_min": None,
+                "screen_on": None}
+    did = int(device["id"])
+    hb = q1("SELECT * FROM heartbeats WHERE device_id=? ORDER BY ts DESC LIMIT 1", (did,))
+    use = q1("SELECT * FROM usage_events WHERE device_id=? ORDER BY ts DESC LIMIT 1", (did,))
+    online = did in _ws_connections
+    paused = bool(hb["paused"]) if hb is not None and "paused" in hb.keys() else False
+    state = "offline"
+    activity = "offline"
+    listening = None
+    if hb is not None:
+        screen_on = hb["screen_on"]
+        if paused:
+            state = "paused"
+            activity = "paused"
+        elif online and screen_on == 0:
+            state = "resting"
+            activity = "resting"
+        elif online and hb["charging"] == 1:
+            state = "charging"
+            activity = "charging"
+        elif online:
+            state = "active"
+            activity = "active"
+        if not paused and "media_playing" in hb.keys() and hb["media_playing"] == 1 and hb["media_title"]:
+            listening = {
+                "title": hb["media_title"],
+                "artist": hb["media_artist"] or "",
+                "source": hb["media_source"] or "",
+            }
+        manual = (hb["manual_status"] or "").strip() if "manual_status" in hb.keys() else ""
+        if manual and not paused:
+            activity = manual
+    return {
+        "id": did,
+        "name": None,
+        "kind": kind,
+        "online": online,
+        "last_seen": device["last_seen"],
+        "last_seen_iso": iso(device["last_seen"]),
+        "battery": hb["battery"] if hb is not None else None,
+        "charging": (bool(hb["charging"]) if hb is not None and hb["charging"] is not None else None),
+        "platform": device["platform"] or ("android" if kind == "phone" else "pc"),
+        "client_version": device["client_version"] or (hb["app_version"] if hb is not None else None) or None,
+        "paused": paused,
+        "network": hb["network"] if hb is not None else None,
+        "screen_on": (bool(hb["screen_on"]) if hb is not None and hb["screen_on"] is not None else None),
+        "activity": activity,
+        "state": state,
+        "listening": listening,
+        "app_category": _public_app_category(use["package"], use["app_name"]) if use is not None else None,
+        "storage_percent": hb["storage_percent"] if hb is not None else None,
+        "screen_usage_min": hb["screen_usage_min"] if hb is not None else None,
+    }
+
+
 @app.get("/api/v1/public/summary")
 def public_summary() -> dict[str, Any]:
     """Curated, read-only summary for the public personal homepage."""
-    loc = q1("SELECT * FROM locations WHERE device_id=2 ORDER BY ts DESC LIMIT 1")
-    hb = q1("SELECT * FROM heartbeats WHERE device_id=2 ORDER BY ts DESC LIMIT 1")
-    phone_use = q1("SELECT * FROM usage_events WHERE device_id=2 ORDER BY ts DESC LIMIT 1")
-    pc_use = q1("SELECT * FROM usage_events WHERE device_id=3 ORDER BY ts DESC LIMIT 1")
+    phone_dev, pc_dev = _pick_phone_pc_devices()
+    phone_id = int(phone_dev["id"]) if phone_dev is not None else 2
+    loc = q1("SELECT * FROM locations WHERE device_id=? ORDER BY ts DESC LIMIT 1", (phone_id,))
+    phone_state = _device_public_state(phone_dev, "phone")
+    pc_state = _device_public_state(pc_dev, "pc")
     out: dict[str, Any] = {
         "province": None,
         "city": None,
@@ -1169,12 +1815,24 @@ def public_summary() -> dict[str, Any]:
         "radius_km": 20,
         "altitude": None,
         "location_updated_at": None,
-        "phone_battery": None,
-        "phone_charging": None,
-        "phone_app": None,
-        "pc_app": None,
-        "phone_online": 2 in _ws_connections,
-        "pc_online": 3 in _ws_connections,
+        "phone_battery": phone_state["battery"],
+        "phone_charging": phone_state["charging"],
+        "phone_app": phone_state["app_category"],
+        "pc_app": pc_state["app_category"],
+        "phone_online": phone_state["online"],
+        "pc_online": pc_state["online"],
+        "phone_paused": phone_state["paused"],
+        "phone_state": phone_state["state"],
+        "phone_activity": phone_state["activity"],
+        "phone_network": phone_state["network"],
+        "phone_version": phone_state["client_version"],
+        "phone_screen_on": phone_state["screen_on"],
+        "phone_storage_percent": phone_state["storage_percent"],
+        "phone_screen_usage_min": phone_state["screen_usage_min"],
+        "phone_last_seen": phone_state["last_seen"],
+        "listening": phone_state["listening"],
+        "activity": phone_state["activity"],
+        "devices": [phone_state, pc_state],
         "updated_at": now(),
     }
     if loc is not None:
@@ -1191,21 +1849,6 @@ def public_summary() -> dict[str, Any]:
                 "location_updated_at": loc["ts"],
             }
         )
-    if hb is not None:
-        out["phone_battery"] = hb["battery"]
-        out["phone_charging"] = bool(hb["charging"]) if hb["charging"] is not None else None
-    if phone_use is not None:
-        pkg = phone_use["package"]
-        name = phone_use["app_name"] or ""
-        if pkg == "__hidden__":
-            out["phone_app"] = "已隐藏"
-        elif name and name != pkg:
-            out["phone_app"] = name
-        else:
-            out["phone_app"] = pkg
-    if pc_use is not None:
-        pkg = pc_use["package"]
-        out["pc_app"] = "已隐藏" if pkg == "__hidden__" else pkg
     return out
 
 
@@ -1471,6 +2114,10 @@ def public_message_create(payload: MessageIn, request: Request) -> dict[str, Any
         (name or "匿名", content, ts),
     )
     _notify_telegram_async(f"新留言（待审核） · {name or '匿名'}\n{content}\n\n管理：https://cxm.qzz.io/monitor/")
+    _add_app_notification(
+        "message", f"新留言 · {name or '匿名'}", content[:500],
+        link="/monitor/#messages", ref_type="message", ref_id=mid,
+    )
     return {"ok": True, "id": mid, "created_at": ts, "pending": True}
 
 
@@ -1485,6 +2132,10 @@ def public_question_create(payload: QuestionIn, request: Request) -> dict[str, A
     ts = now()
     qid = execute("INSERT INTO questions(content, created_at) VALUES(?,?)", (content, ts))
     _notify_telegram_async(f"新匿名提问\n{content}\n\n管理：https://cxm.qzz.io/monitor/")
+    _add_app_notification(
+        "question", "新匿名提问", content[:500],
+        link="/monitor/#messages", ref_type="question", ref_id=qid,
+    )
     return {"ok": True, "id": qid, "created_at": ts}
 
 
@@ -1676,6 +2327,7 @@ def _unique_slug(conn: sqlite3.Connection, slug: str, exclude_id: int | None = N
 
 
 def _post_dict(row: sqlite3.Row, with_content: bool = True) -> dict[str, Any]:
+    keys = row.keys()
     out = {
         "id": row["id"],
         "title": row["title"],
@@ -1685,6 +2337,9 @@ def _post_dict(row: sqlite3.Row, with_content: bool = True) -> dict[str, Any]:
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
         "published_at": row["published_at"],
+        "source": (row["source"] if "source" in keys else "console") or "console",
+        "device_id": row["device_id"] if "device_id" in keys else None,
+        "client_uid": (row["client_uid"] if "client_uid" in keys else "") or "",
     }
     if with_content:
         out["content"] = row["content"]
@@ -1776,6 +2431,99 @@ def admin_post_delete(post_id: int) -> dict[str, Any]:
     return {"ok": True, "deleted": cur.rowcount}
 
 
+@app.post("/api/v1/admin/posts/{post_id}/publish", dependencies=[Depends(require_admin)])
+def admin_post_publish(post_id: int) -> dict[str, Any]:
+    old = q1("SELECT * FROM posts WHERE id=?", (post_id,))
+    if old is None:
+        raise HTTPException(404, "post not found")
+    ts = now()
+    published_at = old["published_at"] or ts
+    execute("UPDATE posts SET published=1, published_at=?, updated_at=? WHERE id=?", (published_at, ts, post_id))
+    row = q1("SELECT * FROM posts WHERE id=?", (post_id,))
+    assert row is not None
+    return {"ok": True, "post": _post_dict(row)}
+
+
+# ---- owner App drafts (articles only; no short-moment cards) ----
+
+
+def _draft_title(title: str, content: str) -> str:
+    t = title.strip()
+    if t:
+        return t[:120]
+    first = next((ln.strip() for ln in content.splitlines() if ln.strip()), "")
+    return (first[:40] if first else "未命名草稿")
+
+
+@app.get("/api/v1/owner/drafts")
+def owner_drafts(device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    rows = q("SELECT * FROM posts WHERE published=0 ORDER BY updated_at DESC, id DESC")
+    return {"drafts": [_post_dict(r) for r in rows]}
+
+
+@app.post("/api/v1/owner/drafts")
+def owner_draft_create(payload: DraftIn, device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    client_uid = payload.client_uid.strip()
+    if client_uid:
+        existing = q1(
+            "SELECT * FROM posts WHERE device_id=? AND client_uid=? AND published=0",
+            (device["id"], client_uid),
+        )
+        if existing is not None:
+            return {"ok": True, "post": _post_dict(existing), "duplicate": True}
+    ts = now()
+    with _db_lock:
+        conn = db()
+        slug = _unique_slug(conn, payload.slug.strip() or _slugify(_draft_title(payload.title, payload.content)))
+        cur = conn.execute(
+            "INSERT INTO posts(title, slug, summary, content, published, created_at, updated_at, published_at, source, client_uid, device_id) "
+            "VALUES(?,?,?,?,0,?,?,NULL,?,?,?)",
+            (
+                _draft_title(payload.title, payload.content), slug, payload.summary.strip(), payload.content,
+                ts, ts, "android" if (device["platform"] or "android") == "android" else (device["platform"] or "android"),
+                client_uid, device["id"],
+            ),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM posts WHERE id=?", (cur.lastrowid,)).fetchone()
+    return {"ok": True, "post": _post_dict(row)}
+
+
+@app.put("/api/v1/owner/drafts/{post_id}")
+def owner_draft_update(post_id: int, payload: DraftIn, device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    old = q1("SELECT * FROM posts WHERE id=?", (post_id,))
+    if old is None:
+        raise HTTPException(404, "draft not found")
+    if old["published"]:
+        raise HTTPException(400, "已发布文章请在网页控制台编辑")
+    ts = now()
+    with _db_lock:
+        conn = db()
+        slug = payload.slug.strip() or old["slug"] or _slugify(_draft_title(payload.title, payload.content))
+        slug = _unique_slug(conn, slug, exclude_id=post_id)
+        conn.execute(
+            "UPDATE posts SET title=?, slug=?, summary=?, content=?, updated_at=? WHERE id=?",
+            (_draft_title(payload.title, payload.content), slug, payload.summary.strip(), payload.content, ts, post_id),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM posts WHERE id=?", (post_id,)).fetchone()
+    return {"ok": True, "post": _post_dict(row)}
+
+
+@app.delete("/api/v1/owner/drafts/{post_id}")
+def owner_draft_delete(post_id: int, device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    old = q1("SELECT * FROM posts WHERE id=?", (post_id,))
+    if old is None:
+        raise HTTPException(404, "draft not found")
+    if old["published"]:
+        raise HTTPException(400, "不能删除已发布文章")
+    with _db_lock:
+        conn = db()
+        cur = conn.execute("DELETE FROM posts WHERE id=? AND published=0", (post_id,))
+        conn.commit()
+    return {"ok": True, "deleted": cur.rowcount}
+
+
 # ---- photos ----
 PHOTO_DIR = DATA_DIR / "photos"
 PHOTO_TYPES = {
@@ -1858,8 +2606,7 @@ def _decode_image(data: str) -> tuple[bytes, str]:
     return bytes_, ext
 
 
-@app.post("/api/v1/admin/photos", dependencies=[Depends(require_admin)])
-def admin_photo_create(payload: PhotoIn) -> dict[str, Any]:
+def _create_photo(payload: PhotoIn, source: str = "console", device_id: int | None = None) -> dict[str, Any]:
     bytes_, ext = _decode_image(payload.image_base64)
     PHOTO_DIR.mkdir(parents=True, exist_ok=True)
     ts = now()
@@ -1871,11 +2618,22 @@ def admin_photo_create(payload: PhotoIn) -> dict[str, Any]:
         thumb_filename = f"photos/thumb_{int(ts * 1000)}_{secrets.token_hex(3)}.{text}"
         (DATA_DIR / thumb_filename).write_bytes(tbytes)
     pid = execute(
-        "INSERT INTO photos(title, description, album, filename, thumb_filename, created_at) VALUES(?,?,?,?,?,?)",
-        (payload.title.strip(), payload.description.strip(), payload.album.strip(), filename, thumb_filename, ts),
+        "INSERT INTO photos(title, description, album, filename, thumb_filename, created_at, source, device_id) VALUES(?,?,?,?,?,?,?,?)",
+        (payload.title.strip(), payload.description.strip(), payload.album.strip(), filename, thumb_filename, ts, source, device_id),
     )
     row = q1("SELECT * FROM photos WHERE id=?", (pid,))
-    return {"ok": True, "photo": dict(row)}
+    return dict(row)
+
+
+@app.post("/api/v1/admin/photos", dependencies=[Depends(require_admin)])
+def admin_photo_create(payload: PhotoIn) -> dict[str, Any]:
+    return {"ok": True, "photo": _create_photo(payload, "console")}
+
+
+@app.post("/api/v1/owner/photos")
+def owner_photo_create(payload: PhotoIn, device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    platform = (device["platform"] or "android")[:20] or "android"
+    return {"ok": True, "photo": _create_photo(payload, platform, int(device["id"]))}
 
 
 @app.put("/api/v1/admin/photos/{photo_id}", dependencies=[Depends(require_admin)])
@@ -2136,7 +2894,16 @@ def public_like_create(request: Request) -> dict[str, Any]:
         raise HTTPException(429, "今天的点赞次数已用完，明天再来吧")
     execute("INSERT INTO likes(ip_hash, day, created_at) VALUES(?,?,?)", (ip_hash, day, now()))
     total = q1("SELECT COUNT(*) AS c FROM likes")
-    return {"ok": True, "total": int(total["c"]) if total else 0, "liked_today": used + 1, "remaining": 19 - used}
+    total_likes = int(total["c"]) if total else 0
+    try:
+        _add_app_notification(
+            "like", "收到新的点赞", f"今天共收到 {{count}} 个赞（累计 {total_likes}）",
+            link="/monitor/", ref_type="likes", dedup_key=f"likes:{day}",
+            aggregate=True, push_interval_sec=1800,
+        )
+    except Exception:
+        pass
+    return {"ok": True, "total": total_likes, "liked_today": used + 1, "remaining": 19 - used}
 
 
 @app.get("/api/v1/public/visits")
@@ -2281,6 +3048,419 @@ def public_server_status() -> dict[str, Any]:
     with _server_lock:
         _server_cache.update({"ts": now(), "data": result})
     return result
+
+
+# ---------------------------------------------------------------------------
+# Unified notification center (admin + owner App)
+# ---------------------------------------------------------------------------
+
+
+def _comments_source() -> dict[str, Any]:
+    if GISCUS_WEBHOOK_SECRET:
+        src = "webhook"
+    elif GITHUB_TOKEN:
+        src = "polling"
+    else:
+        src = "none"
+    return {
+        "source": src,
+        "webhook_configured": bool(GISCUS_WEBHOOK_SECRET),
+        "polling_configured": bool(GITHUB_TOKEN),
+        "note": "评论通知支持 GitHub Webhook（需配置 MONITOR_GISCUS_WEBHOOK_SECRET 并在仓库设置 Webhook）"
+                "或 GitHub API 轮询（配置 MONITOR_GITHUB_TOKEN）；未配置时仍接收留言、提问、点赞和设备通知。",
+    }
+
+
+@app.get("/api/v1/admin/notifications", dependencies=[Depends(require_admin)])
+def admin_notifications_list(
+    limit: int = Query(default=50, ge=1, le=200),
+    unread: bool = Query(default=False),
+) -> dict[str, Any]:
+    if unread:
+        rows = q("SELECT * FROM app_notifications WHERE read_at IS NULL ORDER BY id DESC LIMIT ?", (limit,))
+    else:
+        rows = q("SELECT * FROM app_notifications ORDER BY id DESC LIMIT ?", (limit,))
+    return {
+        "notifications": [_notif_dict(r) for r in rows],
+        "unread_count": _unread_notifications(),
+        "comments": _comments_source(),
+    }
+
+
+@app.post("/api/v1/admin/notifications/read", dependencies=[Depends(require_admin)])
+def admin_notifications_read(payload: NotificationReadIn) -> dict[str, Any]:
+    ts = now()
+    with _db_lock:
+        conn = db()
+        if payload.all:
+            conn.execute("UPDATE app_notifications SET read_at = ? WHERE read_at IS NULL", (ts,))
+        elif payload.ids:
+            marks = ",".join("?" for _ in payload.ids)
+            conn.execute(
+                f"UPDATE app_notifications SET read_at = ? WHERE read_at IS NULL AND id IN ({marks})",
+                (ts, *[int(i) for i in payload.ids]),
+            )
+        conn.commit()
+    return {"ok": True, "unread_count": _unread_notifications()}
+
+
+@app.delete("/api/v1/admin/notifications/{notif_id}", dependencies=[Depends(require_admin)])
+def admin_notification_delete(notif_id: int) -> dict[str, Any]:
+    with _db_lock:
+        conn = db()
+        cur = conn.execute("DELETE FROM app_notifications WHERE id = ?", (notif_id,))
+        conn.commit()
+    return {"ok": True, "deleted": cur.rowcount}
+
+
+@app.delete("/api/v1/admin/notifications", dependencies=[Depends(require_admin)])
+def admin_notifications_clear() -> dict[str, Any]:
+    with _db_lock:
+        conn = db()
+        cur = conn.execute("DELETE FROM app_notifications WHERE read_at IS NOT NULL")
+        conn.commit()
+    return {"ok": True, "deleted": cur.rowcount}
+
+
+@app.get("/api/v1/owner/notifications")
+def owner_notifications_list(
+    device: sqlite3.Row = Depends(get_owner_device),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    rows = q("SELECT * FROM app_notifications ORDER BY id DESC LIMIT ?", (limit,))
+    return {
+        "notifications": [_notif_dict(r) for r in rows],
+        "unread_count": _unread_notifications(),
+        "comments": _comments_source(),
+    }
+
+
+@app.post("/api/v1/owner/notifications/read")
+def owner_notifications_read(payload: NotificationReadIn, device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    ts = now()
+    with _db_lock:
+        conn = db()
+        if payload.all:
+            conn.execute("UPDATE app_notifications SET read_at = ? WHERE read_at IS NULL", (ts,))
+        elif payload.ids:
+            marks = ",".join("?" for _ in payload.ids)
+            conn.execute(
+                f"UPDATE app_notifications SET read_at = ? WHERE read_at IS NULL AND id IN ({marks})",
+                (ts, *[int(i) for i in payload.ids]),
+            )
+        conn.commit()
+    return {"ok": True, "unread_count": _unread_notifications()}
+
+
+# ---------------------------------------------------------------------------
+# Giscus comment notifications (webhook + optional GitHub API polling)
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/v1/giscus/webhook")
+async def giscus_webhook(request: Request) -> dict[str, Any]:
+    if not GISCUS_WEBHOOK_SECRET:
+        raise HTTPException(503, "giscus webhook secret not configured")
+    body = await request.body()
+    sig = request.headers.get("x-hub-signature-256", "")
+    calc = "sha256=" + hmac.new(GISCUS_WEBHOOK_SECRET.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    if not sig or not hmac.compare_digest(sig, calc):
+        raise HTTPException(401, "invalid signature")
+    event = request.headers.get("x-github-event", "")
+    try:
+        data = json.loads(body.decode("utf-8", errors="replace") or "{}")
+    except Exception:
+        raise HTTPException(400, "invalid json")
+    action = str(data.get("action") or "")
+    if action != "created":
+        return {"ok": True, "ignored": True}
+    if event == "discussion_comment":
+        c = data.get("comment") or {}
+        d = data.get("discussion") or {}
+        key = f"giscus:comment:{c.get('id') or c.get('node_id') or ''}"
+        author = str(((c.get("user") or {}).get("login")) or "GitHub 用户")
+        text = str(c.get("body") or "")[:300]
+        title = f"新评论 · {d.get('title') or '评论区'}"
+        _add_app_notification(
+            "comment", title,
+            f"{author}：{text}",
+            link=str(d.get("html_url") or "/monitor/#posts"),
+            ref_type="comment", dedup_key=key,
+        )
+        _notify_telegram_async(f"{title}\n{author}：{text[:200]}")
+    elif event == "discussion":
+        d = data.get("discussion") or {}
+        key = f"giscus:discussion:{d.get('id') or d.get('node_id') or ''}"
+        author = str(((d.get("user") or {}).get("login")) or "GitHub 用户")
+        text = str(d.get("body") or "")[:300]
+        title = f"新评论串 · {d.get('title') or '讨论'}"
+        _add_app_notification(
+            "comment", title,
+            f"{author}：{text}",
+            link=str(d.get("html_url") or "/monitor/#posts"),
+            ref_type="comment", dedup_key=key,
+        )
+    return {"ok": True}
+
+
+def _giscus_repo_name() -> str:
+    try:
+        cfg = _get_site_config()
+        repo = (cfg.get("giscus_repo") or GISCUS_REPO or "").strip()
+    except Exception:
+        repo = (GISCUS_REPO or "").strip()
+    return repo
+
+
+def _poll_giscus_once() -> int:
+    """Optional GitHub GraphQL polling; needs MONITOR_GITHUB_TOKEN."""
+    if not GITHUB_TOKEN:
+        return 0
+    repo = _giscus_repo_name()
+    if "/" not in repo:
+        return 0
+    owner, name = repo.split("/", 1)
+    query = (
+        "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){"
+        "discussions(last:10,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title url "
+        "comments(last:30){nodes{databaseId body author{login} createdAt}}}}}}"
+    )
+    req = urllib.request.Request(
+        "https://api.github.com/graphql",
+        data=json.dumps({"query": query, "variables": {"owner": owner, "name": name}}).encode("utf-8"),
+        headers={
+            "Authorization": "Bearer " + GITHUB_TOKEN,
+            "Content-Type": "application/json",
+            "User-Agent": "home-monitor/1.0",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15, context=_public_ssl) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    nodes = ((((data.get("data") or {}).get("repository") or {}).get("discussions") or {}).get("nodes")) or []
+    comments: list[dict[str, Any]] = []
+    for d in nodes:
+        for c in (((d.get("comments") or {}).get("nodes")) or []):
+            if c.get("databaseId"):
+                comments.append({**c, "discussion_title": d.get("title") or "", "discussion_url": d.get("url") or ""})
+    comments.sort(key=lambda c: int(c["databaseId"]))
+    if not comments:
+        return 0
+    last_row = q1("SELECT value FROM site_settings WHERE key='giscus_poll_last'")
+    last_id = int(last_row["value"]) if last_row and str(last_row["value"]).isdigit() else 0
+    max_id = max(int(c["databaseId"]) for c in comments)
+    created = 0
+    if last_id == 0:
+        # First run: record baseline, do not flood with historical comments.
+        with _db_lock:
+            conn = db()
+            conn.execute(
+                "INSERT INTO site_settings(key, value) VALUES('giscus_poll_last', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (str(max_id),),
+            )
+            conn.commit()
+        return 0
+    for c in comments:
+        cid = int(c["databaseId"])
+        if cid <= last_id:
+            continue
+        author = str(((c.get("author") or {}).get("login")) or "GitHub 用户")
+        body = str(c.get("body") or "")[:300]
+        _add_app_notification(
+            "comment", f"新评论 · {c.get('discussion_title') or '评论区'}",
+            f"{author}：{body}",
+            link=str(c.get("discussion_url") or "/monitor/#posts"),
+            ref_type="comment", dedup_key=f"giscus:comment:{cid}",
+        )
+        created += 1
+    with _db_lock:
+        conn = db()
+        conn.execute(
+            "INSERT INTO site_settings(key, value) VALUES('giscus_poll_last', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (str(max_id),),
+        )
+        conn.commit()
+    if created:
+        _notify_telegram_async(f"GitHub 评论区有新评论（{created} 条）")
+    return created
+
+
+async def _giscus_poll_loop() -> None:
+    await asyncio.sleep(20)
+    while True:
+        try:
+            if GITHUB_TOKEN:
+                await asyncio.to_thread(_poll_giscus_once)
+        except Exception:
+            pass
+        await asyncio.sleep(max(60, GISCUS_POLL_INTERVAL))
+
+
+# ---------------------------------------------------------------------------
+# Geofences (owner App + console read/simple manage) and geofence events
+# ---------------------------------------------------------------------------
+
+
+def _geofence_dict(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "device_id": row["device_id"],
+        "name": row["name"],
+        "lat": row["lat"],
+        "lon": row["lon"],
+        "radius_m": row["radius_m"],
+        "public_label": bool(row["public_label"]),
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+@app.get("/api/v1/owner/geofences")
+def owner_geofences(device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    rows = q("SELECT * FROM geofences WHERE device_id=? ORDER BY id", (device["id"],))
+    return {"geofences": [_geofence_dict(r) for r in rows]}
+
+
+@app.post("/api/v1/owner/geofences")
+def owner_geofence_create(payload: GeofenceIn, device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    ts = now()
+    fid = execute(
+        "INSERT INTO geofences(device_id, name, lat, lon, radius_m, public_label, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)",
+        (device["id"], payload.name.strip(), payload.lat, payload.lon, payload.radius_m, 1 if payload.public_label else 0, ts, ts),
+    )
+    row = q1("SELECT * FROM geofences WHERE id=?", (fid,))
+    assert row is not None
+    return {"ok": True, "geofence": _geofence_dict(row)}
+
+
+@app.put("/api/v1/owner/geofences/{fence_id}")
+def owner_geofence_update(fence_id: int, payload: GeofenceIn, device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    row = q1("SELECT * FROM geofences WHERE id=? AND device_id=?", (fence_id, device["id"]))
+    if row is None:
+        raise HTTPException(404, "geofence not found")
+    execute(
+        "UPDATE geofences SET name=?, lat=?, lon=?, radius_m=?, public_label=?, updated_at=? WHERE id=?",
+        (payload.name.strip(), payload.lat, payload.lon, payload.radius_m, 1 if payload.public_label else 0, now(), fence_id),
+    )
+    row2 = q1("SELECT * FROM geofences WHERE id=?", (fence_id,))
+    assert row2 is not None
+    return {"ok": True, "geofence": _geofence_dict(row2)}
+
+
+@app.delete("/api/v1/owner/geofences/{fence_id}")
+def owner_geofence_delete(fence_id: int, device: sqlite3.Row = Depends(get_owner_device)) -> dict[str, Any]:
+    row = q1("SELECT * FROM geofences WHERE id=? AND device_id=?", (fence_id, device["id"]))
+    if row is None:
+        raise HTTPException(404, "geofence not found")
+    with _db_lock:
+        conn = db()
+        cur = conn.execute("DELETE FROM geofences WHERE id=?", (fence_id,))
+        conn.commit()
+    return {"ok": True, "deleted": cur.rowcount}
+
+
+@app.get("/api/v1/owner/geofence-events")
+def owner_geofence_events(device: sqlite3.Row = Depends(get_owner_device), limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
+    rows = q("SELECT * FROM geofence_events WHERE device_id=? ORDER BY ts DESC LIMIT ?", (device["id"], limit))
+    return {"events": [dict(r) for r in rows]}
+
+
+@app.post("/api/v1/device/geofence-event")
+def device_geofence_event(payload: GeofenceEventIn, device: sqlite3.Row = Depends(get_device)) -> dict[str, Any]:
+    fid = payload.geofence_id
+    name = payload.name.strip()
+    if fid:
+        fence = q1("SELECT * FROM geofences WHERE id=? AND device_id=?", (fid, device["id"]))
+        if fence is None:
+            raise HTTPException(404, "geofence not found")
+        name = name or fence["name"]
+    event = payload.event if payload.event in ("arrive", "leave") else "arrive"
+    ts = payload.ts or now()
+    eid = execute(
+        "INSERT INTO geofence_events(device_id, geofence_id, name, event, lat, lon, ts, created_at) VALUES(?,?,?,?,?,?,?,?)",
+        (device["id"], fid, name, event, payload.lat, payload.lon, ts, now()),
+    )
+    execute("UPDATE devices SET last_seen=? WHERE id=?", (now(), device["id"]))
+    return {"ok": True, "id": eid}
+
+
+@app.get("/api/v1/admin/devices/{device_id}/geofences", dependencies=[Depends(require_viewer)])
+def admin_geofences(device_id: int) -> dict[str, Any]:
+    rows = q("SELECT * FROM geofences WHERE device_id=? ORDER BY id", (device_id,))
+    return {"geofences": [_geofence_dict(r) for r in rows]}
+
+
+@app.post("/api/v1/admin/devices/{device_id}/geofences", dependencies=[Depends(require_admin)])
+def admin_geofence_create(device_id: int, payload: GeofenceIn) -> dict[str, Any]:
+    row = q1("SELECT id FROM devices WHERE id=?", (device_id,))
+    if row is None:
+        raise HTTPException(404, "device not found")
+    ts = now()
+    fid = execute(
+        "INSERT INTO geofences(device_id, name, lat, lon, radius_m, public_label, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)",
+        (device_id, payload.name.strip(), payload.lat, payload.lon, payload.radius_m, 1 if payload.public_label else 0, ts, ts),
+    )
+    frow = q1("SELECT * FROM geofences WHERE id=?", (fid,))
+    assert frow is not None
+    return {"ok": True, "geofence": _geofence_dict(frow)}
+
+
+@app.delete("/api/v1/admin/geofences/{fence_id}", dependencies=[Depends(require_admin)])
+def admin_geofence_delete(fence_id: int) -> dict[str, Any]:
+    with _db_lock:
+        conn = db()
+        cur = conn.execute("DELETE FROM geofences WHERE id=?", (fence_id,))
+        conn.commit()
+    return {"ok": True, "deleted": cur.rowcount}
+
+
+@app.get("/api/v1/admin/devices/{device_id}/geofence-events", dependencies=[Depends(require_viewer)])
+def admin_geofence_events(device_id: int, limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
+    rows = q("SELECT * FROM geofence_events WHERE device_id=? ORDER BY ts DESC LIMIT ?", (device_id, limit))
+    return {"events": [dict(r) for r in rows]}
+
+
+# ---------------------------------------------------------------------------
+# Remote requests: location request (screenshot flow stays compatible)
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/v1/admin/devices/{device_id}/location-request", dependencies=[Depends(require_admin)])
+async def admin_request_location(device_id: int) -> dict[str, Any]:
+    row = q1("SELECT * FROM devices WHERE id=?", (device_id,))
+    if row is None:
+        raise HTTPException(404, "device not found")
+    if device_id not in _ws_connections:
+        raise HTTPException(409, "device offline")
+    rid = execute(
+        "INSERT INTO remote_requests(device_id, kind, status, created_at) VALUES(?,?,?,?)",
+        (device_id, "location", "pending", now()),
+    )
+    sent = await ws_send(device_id, {"type": "location_request", "id": rid})
+    if not sent:
+        execute("UPDATE remote_requests SET status='failed', error='send failed', completed_at=? WHERE id=?", (now(), rid))
+        raise HTTPException(409, "device offline")
+    execute("UPDATE remote_requests SET status='sent' WHERE id=?", (rid,))
+    return {"ok": True, "request_id": rid, "status": "sent"}
+
+
+@app.get("/api/v1/admin/remote-requests/{request_id}", dependencies=[Depends(require_admin)])
+def admin_remote_request_status(request_id: int) -> dict[str, Any]:
+    row = q1("SELECT * FROM remote_requests WHERE id=?", (request_id,))
+    if row is None:
+        raise HTTPException(404, "request not found")
+    out = dict(row)
+    try:
+        out["result"] = json.loads(row["result_json"] or "null")
+    except Exception:
+        out["result"] = None
+    return out
+
+
+@app.get("/api/v1/admin/devices/{device_id}/remote-requests", dependencies=[Depends(require_admin)])
+def admin_remote_requests(device_id: int, limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+    rows = q("SELECT * FROM remote_requests WHERE device_id=? ORDER BY id DESC LIMIT ?", (device_id, limit))
+    return {"requests": [dict(r) for r in rows]}
 
 
 @app.post("/api/v1/admin/translate-all", dependencies=[Depends(require_admin)])

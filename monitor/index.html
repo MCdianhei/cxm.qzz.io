@@ -128,6 +128,36 @@
     .approve-btn { border:1px solid #bfe0d0; background:#f4fbf7; color:#24875f; border-radius:8px; padding:3px 8px; font-size:11px; cursor:pointer; white-space:nowrap; }
     .approve-btn.off { border-color:#f0d3d3; background:#fff7f7; color:#d9534f; }
     .approve-btn:disabled { opacity:.5; cursor:default; }
+
+    .nav-badge { display:inline-flex; align-items:center; justify-content:center; min-width:17px; height:17px; padding:0 5px; margin-left:5px; border-radius:999px; background:#d9534f; color:#fff; font-size:10px; font-weight:700; vertical-align:1px; }
+    .nav-badge[hidden] { display:none; }
+    .pair-box { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .pair-box .m-input { flex:1; min-width:140px; }
+    .pair-result { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+    .pair-qr { width:168px; height:168px; padding:8px; background:#fff; border:1px solid var(--line); border-radius:12px; display:flex; align-items:center; justify-content:center; }
+    .pair-qr canvas, .pair-qr img { width:100% !important; height:100% !important; image-rendering:pixelated; }
+    .pair-code { font-size:24px; font-weight:700; letter-spacing:4px; color:#26303c; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+    .pair-meta { font-size:12px; color:var(--muted); line-height:1.7; }
+    .notif-item { display:flex; gap:10px; align-items:flex-start; background:#f7f8fa; border:1px solid #eef0f3; border-radius:10px; padding:8px 10px; }
+    .notif-item.unread { background:#f2f7fd; border-color:#d6e4f2; }
+    .notif-type { flex:0 0 auto; font-size:10.5px; border-radius:999px; padding:1px 8px; background:#eef3f8; color:var(--accent); margin-top:2px; }
+    .notif-body { flex:1; min-width:0; }
+    .notif-title { font-size:13px; font-weight:600; color:#2b3440; }
+    .notif-text { font-size:12.5px; color:#4a525d; white-space:pre-wrap; word-break:break-word; margin-top:1px; }
+    .notif-meta { font-size:11px; color:var(--muted); margin-top:3px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .notif-meta button { border:1px solid var(--line); background:#fff; color:var(--muted); border-radius:8px; padding:2px 7px; font-size:11px; cursor:pointer; }
+    .notif-meta a { font-size:11px; }
+    .src-badge { display:inline-block; font-size:10.5px; border-radius:999px; padding:1px 7px; margin-left:6px; background:#eef3f8; color:#4f7cac; }
+    .src-badge.phone { background:#eef7f1; color:#24875f; }
+    .ops-row { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+    .ops-row button { border:1px solid var(--line); background:#fff; color:var(--muted); border-radius:8px; padding:4px 9px; font-size:12px; cursor:pointer; }
+    .ops-row button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .ops-row button.danger { border-color:#f0d3d3; color:#d9534f; }
+    .sub-head { font-size:13px; margin:12px 0 6px; color:#4a525d; font-weight:600; }
+    .geo-item { display:flex; justify-content:space-between; gap:8px; align-items:center; background:#f7f8fa; border:1px solid #eef0f3; border-radius:10px; padding:6px 9px; font-size:12.5px; }
+    .geo-item .g-meta { font-size:11px; color:var(--muted); }
+    .detail-sep { border-top:1px dashed var(--line); margin:9px 0 3px; padding-top:7px; }
+    .comment-src { background:#fff8ee; border:1px solid #f3e2c8; border-radius:10px; padding:8px 10px; font-size:12px; color:#8a641f; line-height:1.6; margin-bottom:8px; }
   </style>
 </head>
 <body>
@@ -171,10 +201,12 @@
         <button type="button" class="console-tab active" data-tab="devices">设备</button>
         <button type="button" class="console-tab" data-tab="history">历史轨迹</button>
         <button type="button" class="console-tab" data-tab="battery">电量</button>
+        <button type="button" class="console-tab" data-tab="notifications">通知中心<span class="nav-badge" id="notifBadge" hidden>0</span></button>
         <button type="button" class="console-tab" data-tab="messages">留言审核</button>
         <button type="button" class="console-tab" data-tab="cards">卡片</button>
         <button type="button" class="console-tab" data-tab="rail">信息栏</button>
         <button type="button" class="console-tab" data-tab="posts">文章</button>
+        <button type="button" class="console-tab" data-tab="drafts">草稿箱<span class="nav-badge" id="draftsBadge" hidden>0</span></button>
         <button type="button" class="console-tab" data-tab="photos">照片墙</button>
         <button type="button" class="console-tab" data-tab="site">站点设置</button>
       </nav>
@@ -210,6 +242,20 @@
         </div>
         <div id="batteryMeta" class="history-meta">—</div>
         <div class="battery-chart"><svg id="batteryChart" viewBox="0 0 640 200" role="img" aria-label="电量折线图"></svg></div>
+      </div>
+      </div>
+      <div class="tab-panel" id="panel-notifications" hidden>
+      <div class="card" id="notifCard">
+        <div class="history-head">
+          <h3>通知中心</h3>
+          <div class="range">
+            <button class="range-btn" id="notifRefresh" type="button">刷新</button>
+            <button class="range-btn" id="notifReadAll" type="button">全部已读</button>
+          </div>
+        </div>
+        <div id="notifNotice" class="history-meta"></div>
+        <div id="notifCommentSrc"></div>
+        <div id="notifList" class="manage-list"></div>
       </div>
       </div>
       <div class="tab-panel" id="panel-messages" hidden>
@@ -308,6 +354,19 @@
         <div id="postsList"></div>
       </div>
       </div>
+      <div class="tab-panel" id="panel-drafts" hidden>
+      <div class="card" id="draftsCard">
+        <div class="history-head">
+          <h3>草稿箱</h3>
+          <div class="range">
+            <button class="range-btn" id="draftsRefresh" type="button">刷新</button>
+            <button class="range-btn" id="draftNewBtn" type="button">写文章</button>
+          </div>
+        </div>
+        <div id="draftsNotice" class="history-meta"></div>
+        <div id="draftsList" class="manage-list"></div>
+      </div>
+      </div>
       <div class="tab-panel" id="panel-photos" hidden>
       <div class="card" id="photosCard">
         <div class="history-head">
@@ -359,6 +418,7 @@
 
   <script src="/assets/config.js"></script>
   <script src="/assets/vendor/leaflet.js"></script>
+  <script src="/assets/vendor/qrcode.min.js"></script>
   <script>
   (function () {
     let API = ((localStorage.getItem('hm_api_base') || (window.SITE_CONFIG && window.SITE_CONFIG.API_BASE) || '')).replace(/\/+$/, '');
@@ -380,6 +440,13 @@
     let historyMap = null, historyLayer = null, historyDevice = null, historyHours = 24, historyLoading = false, historyLast = 0;
     let batteryDevice = null, batteryHours = 24, batteryLoading = false, batteryLast = 0;
     let currentTab = 'devices';
+    let statusMap = null;
+    let pairResult = null, pairTimer = null, pairName = '我的手机';
+    let deviceOpsMsg = '';
+    let remoteLocMsg = '', remoteLocBusy = false;
+    let lastLocationRequest = null;
+    let notifList = [], notifUnread = 0, notifComments = null;
+    let drafts = [];
 
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -544,6 +611,13 @@
       shotId = null; shotMsg = null;
       historyDevice = null; clearHistoryView();
       batteryDevice = null; clearBatteryView();
+      if (pairTimer) { clearInterval(pairTimer); pairTimer = null; }
+      pairResult = null; deviceOpsMsg = ''; remoteLocMsg = ''; remoteLocBusy = false; lastLocationRequest = null;
+      notifList = []; notifUnread = 0; notifComments = null; drafts = [];
+      const nl = $('notifList'); if (nl) nl.innerHTML = '';
+      const dl = $('draftsList'); if (dl) dl.innerHTML = '';
+      const nb = $('notifBadge'); if (nb) nb.hidden = true;
+      const dbg = $('draftsBadge'); if (dbg) dbg.hidden = true;
       const mb = $('manageBody'); if (mb) mb.innerHTML = '';
       const mn = $('manageNotice'); if (mn) mn.textContent = '';
       const cl = $('cardsList'); if (cl) cl.innerHTML = '';
@@ -652,14 +726,23 @@
     }
 
     async function boot() {
-      showTab('devices');
+      const hash = (location.hash || '').replace('#', '');
+      const allowed = ['devices', 'history', 'battery', 'notifications', 'messages', 'cards', 'rail', 'posts', 'drafts', 'photos', 'site'];
+      showTab(allowed.indexOf(hash) >= 0 ? hash : 'devices');
       await refresh(true);
       loadManage().catch(() => {});
       loadCards().catch(() => {});
       loadPostsAdmin().catch(() => {});
       loadPhotosAdmin().catch(() => {});
+      loadNotifications().catch(() => {});
+      loadDrafts().catch(() => {});
       if (timer) clearInterval(timer);
-      timer = setInterval(() => { if (!shotBusy && document.visibilityState === 'visible') refresh(true); }, 5000);
+      timer = setInterval(() => {
+        if (shotBusy || document.visibilityState !== 'visible') return;
+        const ae = document.activeElement;
+        if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && $('content') && $('content').contains(ae)) return;
+        refresh(true); loadNotifications(true).catch(() => {});
+      }, 5000);
     }
 
     async function requestScreenshot() {
@@ -1098,9 +1181,12 @@
         return;
       }
       const posts = Array.isArray(res.data && res.data.posts) ? res.data.posts : [];
-      notice.textContent = '共 ' + posts.length + ' 篇文章（发布的会显示在首页「文章」卡片）';
+      const draftCount = posts.filter(p => !p.published).length;
+      setDraftsBadge(draftCount);
+      notice.textContent = '共 ' + posts.length + ' 篇文章（已发布 ' + (posts.length - draftCount) + ' · 草稿 ' + draftCount + '；草稿建议在「草稿箱」中发布）';
       list.innerHTML = posts.length ? '<ul class="manage-list">' + posts.map(p =>
-        '<li class="manage-item"><div class="manage-top"><span class="manage-who">' + esc(p.title) + '</span>' +
+        '<li class="manage-item"><div class="manage-top"><span class="manage-who">' + esc(p.title) +
+        (p.source && p.source !== 'console' ? '<span class="src-badge phone">手机</span>' : '') + '</span>' +
         '<span class="manage-time">' + fmtTs(p.published_at || p.updated_at) + ' ' +
         '<button type="button" class="card-edit-post" data-id="' + p.id + '" style="border:1px solid #e6e9ee;background:#fff;color:#6f7782;border-radius:8px;padding:2px 8px;font-size:11px;cursor:pointer">编辑</button> ' +
         '<button type="button" class="del-btn post-del-btn" data-id="' + p.id + '">删除</button></span></div>' +
@@ -1148,6 +1234,7 @@
       }
       closePostEditor();
       await loadPostsAdmin();
+      loadDrafts().catch(() => {});
     }
 
     // ---------------- 照片墙管理 ----------------
@@ -1245,9 +1332,276 @@
       }
     }
 
+    // ---------------- 通知中心 ----------------
+    function setNotifBadge(n) {
+      notifUnread = n || 0;
+      const b = $('notifBadge');
+      if (!b) return;
+      b.hidden = notifUnread <= 0;
+      b.textContent = notifUnread > 99 ? '99+' : String(notifUnread);
+    }
+    function notifTypeLabel(t) {
+      return ({ message: '留言', question: '提问', like: '点赞', comment: '评论', device: '设备', system: '系统' })[t] || t || '通知';
+    }
+    async function loadNotifications(quiet) {
+      const notice = $('notifNotice'), list = $('notifList');
+      if (!notice || !list) return;
+      if (!quiet) notice.textContent = '加载中…';
+      const res = await adminFetch('/api/v1/admin/notifications?limit=80');
+      if (res.status === 401) { if (!quiet) notice.textContent = '登录已过期，请重新登录'; return; }
+      if (!res.ok) { if (!quiet) notice.textContent = '通知加载失败'; return; }
+      const d = res.data || {};
+      notifList = Array.isArray(d.notifications) ? d.notifications : [];
+      notifComments = d.comments || null;
+      setNotifBadge(typeof d.unread_count === 'number' ? d.unread_count : notifList.filter(n => !n.read).length);
+      const srcBox = $('notifCommentSrc');
+      if (srcBox) {
+        if (notifComments && notifComments.source === 'none') {
+          srcBox.innerHTML = '<div class="comment-src">评论通知尚未接入：当前已接入留言、提问、点赞和设备事件。Giscus 评论通知可配置 GitHub Webhook（MONITOR_GISCUS_WEBHOOK_SECRET）或 GitHub Token 轮询（MONITOR_GITHUB_TOKEN），详见 README。</div>';
+        } else if (notifComments) {
+          srcBox.innerHTML = '<div class="comment-src">评论通知来源：' + (notifComments.source === 'webhook' ? 'GitHub Webhook' : 'GitHub API 轮询') + '（已启用）</div>';
+        } else srcBox.innerHTML = '';
+      }
+      notice.textContent = notifList.length ? ('共 ' + notifList.length + ' 条通知 · 未读 ' + notifUnread + ' 条') : '暂无通知';
+      if (!notifList.length) { list.innerHTML = '<div class="manage-empty">还没有通知</div>'; return; }
+      list.innerHTML = notifList.map(n =>
+        '<div class="notif-item' + (n.read ? '' : ' unread') + '" data-nid="' + n.id + '">' +
+        '<span class="notif-type">' + esc(notifTypeLabel(n.type)) + '</span>' +
+        '<div class="notif-body"><div class="notif-title">' + esc(n.title || '') + (n.count > 1 ? ' ×' + n.count : '') + '</div>' +
+        (n.body ? '<div class="notif-text">' + esc(n.body) + '</div>' : '') +
+        '<div class="notif-meta"><span>' + fmtTs(n.updated_at || n.created_at) + '</span>' +
+        (n.link ? '<a href="' + esc(n.link) + '" target="_blank" rel="noopener">打开</a>' : '') +
+        (n.read ? '<span>已读</span>' : '<button type="button" class="notif-read-btn" data-id="' + n.id + '">标为已读</button>') +
+        '<button type="button" class="notif-del-btn" data-id="' + n.id + '">删除</button></div></div></div>'
+      ).join('');
+      list.querySelectorAll('.notif-read-btn').forEach(btn => {
+        btn.onclick = async () => {
+          btn.disabled = true;
+          await adminFetch('/api/v1/admin/notifications/read', { method: 'POST', body: { ids: [Number(btn.dataset.id)] } });
+          loadNotifications(true).catch(() => {});
+        };
+      });
+      list.querySelectorAll('.notif-del-btn').forEach(btn => {
+        btn.onclick = async () => {
+          btn.disabled = true;
+          await adminFetch('/api/v1/admin/notifications/' + btn.dataset.id, { method: 'DELETE' });
+          loadNotifications(true).catch(() => {});
+        };
+      });
+    }
+    async function markAllNotificationsRead() {
+      const res = await adminFetch('/api/v1/admin/notifications/read', { method: 'POST', body: { all: true } });
+      if (res.ok) await loadNotifications(true);
+    }
+
+    // ---------------- 草稿箱 ----------------
+    function setDraftsBadge(n) {
+      const b = $('draftsBadge');
+      if (!b) return;
+      b.hidden = !n || n <= 0;
+      b.textContent = n > 99 ? '99+' : String(n || 0);
+    }
+    async function loadDrafts() {
+      const notice = $('draftsNotice'), list = $('draftsList');
+      if (!notice || !list) return;
+      notice.textContent = '加载中…';
+      const res = await adminFetch('/api/v1/admin/posts');
+      if (!res.ok) { notice.textContent = res.status === 401 ? '登录已过期，请重新登录' : '草稿加载失败'; list.innerHTML = ''; return; }
+      const posts = Array.isArray(res.data && res.data.posts) ? res.data.posts : [];
+      drafts = posts.filter(p => !p.published);
+      setDraftsBadge(drafts.length);
+      notice.textContent = '共 ' + drafts.length + ' 篇草稿（手机分享/快速记录与未发布文章）；发布后才会出现在首页「文章」';
+      if (!drafts.length) { list.innerHTML = '<div class="manage-empty">暂无草稿，点击右上角「写文章」</div>'; return; }
+      list.innerHTML = drafts.map(p =>
+        '<div class="manage-item"><div class="manage-top"><span class="manage-who">' + esc(p.title || '未命名草稿') +
+        '<span class="src-badge' + (p.source && p.source !== 'console' ? ' phone' : '') + '">' + (p.source && p.source !== 'console' ? '手机' : '控制台') + '</span></span>' +
+        '<span class="manage-time">' + fmtTs(p.updated_at || p.created_at) +
+        ' <button type="button" class="draft-edit-btn" data-id="' + p.id + '" style="border:1px solid #e6e9ee;background:#fff;color:#6f7782;border-radius:8px;padding:2px 8px;font-size:11px;cursor:pointer">编辑</button>' +
+        ' <button type="button" class="draft-pub-btn" data-id="' + p.id + '" style="border:1px solid #bfe0d0;background:#f4fbf7;color:#24875f;border-radius:8px;padding:2px 8px;font-size:11px;cursor:pointer">发布</button>' +
+        ' <button type="button" class="del-btn draft-del-btn" data-id="' + p.id + '">删除</button></span></div>' +
+        '<div class="manage-text">' + esc(String(p.content || '').slice(0, 200)) + '</div></div>'
+      ).join('');
+      list.querySelectorAll('.draft-edit-btn').forEach(btn => {
+        btn.onclick = () => {
+          const post = posts.find(p => String(p.id) === String(btn.dataset.id));
+          if (!post) return;
+          showTab('posts');
+          openPostEditor(post);
+        };
+      });
+      list.querySelectorAll('.draft-pub-btn').forEach(btn => {
+        btn.onclick = async () => {
+          if (!confirm('确定发布这篇草稿？')) return;
+          btn.disabled = true;
+          const r = await adminFetch('/api/v1/admin/posts/' + btn.dataset.id + '/publish', { method: 'POST', body: {} });
+          if (!r.ok) { notice.textContent = '发布失败'; btn.disabled = false; return; }
+          await loadDrafts();
+          loadPostsAdmin().catch(() => {});
+        };
+      });
+      list.querySelectorAll('.draft-del-btn').forEach(btn => {
+        btn.onclick = async () => {
+          if (!confirm('确定删除这篇草稿？')) return;
+          btn.disabled = true;
+          const r = await adminFetch('/api/v1/admin/posts/' + btn.dataset.id, { method: 'DELETE' });
+          if (!r.ok) { notice.textContent = '删除失败'; btn.disabled = false; return; }
+          await loadDrafts();
+          loadPostsAdmin().catch(() => {});
+        };
+      });
+    }
+
+    // ---------------- 一键配对 ----------------
+    async function createPairing() {
+      const tip = $('pairTip');
+      const nameInput = $('pairName');
+      const name = (nameInput && nameInput.value.trim()) || '我的手机';
+      pairName = name;
+      const btn = $('pairGenBtn');
+      if (btn) { btn.disabled = true; btn.textContent = '生成中…'; }
+      try {
+        const res = await adminFetch('/api/v1/admin/pairing-codes', { method: 'POST', body: { name: name, platform: 'android' } });
+        if (!res.ok) {
+          if (tip) { tip.textContent = res.status === 401 ? '登录已过期' : ((res.data && res.data.detail) || '生成失败'); tip.hidden = false; }
+          return;
+        }
+        const d = res.data || {};
+        pairResult = { code: d.code, expires_at: d.expires_at, name: name };
+        if (tip) tip.hidden = true;
+        renderPairResult();
+        if (pairTimer) clearInterval(pairTimer);
+        pairTimer = setInterval(function () {
+          if (!pairResult) { clearInterval(pairTimer); pairTimer = null; return; }
+          if (Date.now() / 1000 > pairResult.expires_at) {
+            if ($('pairCountdown')) $('pairCountdown').textContent = '已过期，请重新生成';
+            clearInterval(pairTimer); pairTimer = null;
+          } else if ($('pairCountdown')) {
+            $('pairCountdown').textContent = '有效期剩余 ' + Math.max(0, Math.ceil(pairResult.expires_at - Date.now() / 1000)) + ' 秒（一次性使用）';
+          }
+        }, 1000);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '生成配对二维码'; }
+      }
+    }
+    function renderPairResult() {
+      const box = $('pairResult');
+      if (!box) return;
+      if (!pairResult) { box.innerHTML = ''; return; }
+      const payload = JSON.stringify({ v: 1, type: 'cxm-pair', api: API, code: pairResult.code });
+      box.innerHTML =
+        '<div class="pair-qr" id="pairQr"></div>' +
+        '<div><div class="pair-code" id="pairCodeText">' + esc(pairResult.code) + '</div>' +
+        '<div class="pair-meta" id="pairCountdown">有效期剩余 ' + Math.max(0, Math.ceil(pairResult.expires_at - Date.now() / 1000)) + ' 秒（一次性使用）</div>' +
+        '<div class="pair-meta">在手机 App 中点击「扫码配对」扫描二维码；也可手动填写服务器地址和上面的配对码。<br>API：' + esc(API) + '</div>' +
+        '<div class="ops-row"><button type="button" id="pairCopyPayload">复制配对内容</button></div></div>';
+      const qr = $('pairQr');
+      if (qr && typeof QRCode !== 'undefined') {
+        qr.innerHTML = '';
+        new QRCode(qr, { text: payload, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.M });
+      }
+      const cp = $('pairCopyPayload');
+      if (cp) cp.onclick = function () {
+        try {
+          navigator.clipboard.writeText(payload);
+          cp.textContent = '已复制';
+          setTimeout(function () { cp.textContent = '复制配对内容'; }, 1500);
+        } catch (e) {}
+      };
+    }
+
+    // ---------------- 设备操作 / 地点 / 远程定位 ----------------
+    function showOpsMsg(msg) { deviceOpsMsg = msg || ''; render(); }
+    async function renameSelectedDevice() {
+      if (selectedId == null) return;
+      const cur = devices.find(d => d.id === selectedId);
+      const name = prompt('设备名称', cur ? cur.name : '');
+      if (name === null) return;
+      const v = name.trim();
+      if (!v) return alert('名称不能为空');
+      const res = await adminFetch('/api/v1/admin/devices/' + selectedId, { method: 'PATCH', body: { name: v } });
+      if (!res.ok) return showOpsMsg(res.status === 401 ? '登录已过期' : '重命名失败');
+      await refresh(true);
+      showOpsMsg('已重命名为「' + v + '」');
+    }
+    async function rotateSelectedToken() {
+      if (selectedId == null) return;
+      if (!confirm('重置设备令牌后，旧令牌立即失效，需要重新配对或手动填入新令牌。继续？')) return;
+      const res = await adminFetch('/api/v1/admin/devices/' + selectedId + '/rotate-token', { method: 'POST', body: {} });
+      if (!res.ok) return showOpsMsg(res.status === 401 ? '登录已过期' : '重置失败');
+      const tok = (res.data && res.data.token) || '';
+      showOpsMsg('新令牌（只显示一次，请复制保存）：' + tok);
+    }
+    async function revokeSelectedDevice() {
+      if (selectedId == null) return;
+      const cur = devices.find(d => d.id === selectedId);
+      if (!confirm('吊销「' + (cur ? cur.name : selectedId) + '」的令牌？吊销后该设备无法再上报数据。')) return;
+      const res = await adminFetch('/api/v1/admin/devices/' + selectedId + '/revoke', { method: 'POST', body: {} });
+      if (!res.ok) return showOpsMsg(res.status === 401 ? '登录已过期' : '吊销失败');
+      await refresh(true);
+      showOpsMsg('设备令牌已吊销');
+    }
+    async function deleteSelectedDevice() {
+      if (selectedId == null) return;
+      const cur = devices.find(d => d.id === selectedId);
+      if (!confirm('解绑并删除「' + (cur ? cur.name : selectedId) + '」及其历史数据？此操作不可撤销。')) return;
+      const res = await adminFetch('/api/v1/admin/devices/' + selectedId, { method: 'DELETE' });
+      if (!res.ok) return showOpsMsg(res.status === 401 ? '登录已过期' : '解绑失败');
+      selectedId = null;
+      await refresh(true);
+      showOpsMsg('设备已解绑');
+    }
+    async function requestLocation() {
+      if (selectedId == null || remoteLocBusy) return;
+      remoteLocBusy = true; remoteLocMsg = '正在请求定位…'; render();
+      try {
+        const res = await adminFetch('/api/v1/admin/devices/' + selectedId + '/location-request', { method: 'POST', body: {} });
+        if (!res.ok) { remoteLocMsg = '定位请求失败：' + ((res.data && res.data.detail) || ('HTTP ' + res.status)); return; }
+        const rid = res.data && res.data.request_id;
+        let final = null;
+        for (let i = 0; i < 20; i++) {
+          await new Promise(r => setTimeout(r, 1000));
+          const st = await adminFetch('/api/v1/admin/remote-requests/' + rid);
+          if (!st.ok) continue;
+          if (st.data && (st.data.status === 'done' || st.data.status === 'failed')) { final = st.data; break; }
+        }
+        if (!final) remoteLocMsg = '等待超时，请确认手机在线并已同意';
+        else if (final.status !== 'done') remoteLocMsg = '定位失败：' + (final.error || '未知错误');
+        else {
+          const r = final.result || {};
+          remoteLocMsg = '定位成功：' + Number(r.lat).toFixed(5) + ', ' + Number(r.lon).toFixed(5) + (r.accuracy != null ? '（约 ' + Math.round(r.accuracy) + ' 米）' : '');
+          await refresh(true);
+        }
+      } catch (e) {
+        remoteLocMsg = '定位请求失败：' + (e.message || '未知错误');
+      } finally {
+        remoteLocBusy = false; render();
+      }
+    }
+    async function addGeofence() {
+      if (selectedId == null) return;
+      const name = ($('geoName') && $('geoName').value || '').trim();
+      const lat = parseFloat($('geoLat') && $('geoLat').value);
+      const lon = parseFloat($('geoLon') && $('geoLon').value);
+      const radius = parseFloat($('geoRadius') && $('geoRadius').value) || 150;
+      const pub = !!($('geoPublic') && $('geoPublic').checked);
+      if (!name) return alert('请填写地点名称');
+      if (!isFinite(lat) || !isFinite(lon)) return alert('请填写有效经纬度');
+      const res = await adminFetch('/api/v1/admin/devices/' + selectedId + '/geofences', {
+        method: 'POST', body: { name: name, lat: lat, lon: lon, radius_m: radius, public_label: pub }
+      });
+      if (!res.ok) return showOpsMsg((res.data && res.data.detail) || '添加地点失败');
+      await loadDetail(); render();
+    }
+    async function deleteGeofence(id) {
+      if (!confirm('删除这个地点？')) return;
+      const res = await adminFetch('/api/v1/admin/geofences/' + id, { method: 'DELETE' });
+      if (!res.ok) return showOpsMsg('删除地点失败');
+      await loadDetail(); render();
+    }
+
     function showTab(name) {
       currentTab = name;
-      ['devices', 'history', 'battery', 'messages', 'cards', 'rail', 'posts', 'photos', 'site'].forEach(function (n) {
+      ['devices', 'history', 'battery', 'notifications', 'messages', 'cards', 'rail', 'posts', 'drafts', 'photos', 'site'].forEach(function (n) {
         const panel = $('panel-' + n);
         if (panel) panel.hidden = n !== name;
       });
@@ -1264,6 +1618,8 @@
         }, 30);
       } else if (name === 'battery') {
         loadBattery(true);
+      } else if (name === 'notifications') {
+        loadNotifications().catch(() => {});
       } else if (name === 'messages') {
         loadManage();
       } else if (name === 'cards') {
@@ -1272,6 +1628,8 @@
         loadRail();
       } else if (name === 'posts') {
         loadPostsAdmin();
+      } else if (name === 'drafts') {
+        loadDrafts();
       } else if (name === 'photos') {
         loadPhotosAdmin();
       } else if (name === 'site') {
@@ -1456,14 +1814,55 @@
       const net = hb ? (netMap[hb.network] || hb.network || '—') : '—';
       const curText = cur ? (cur.package === '__hidden__' ? '已隐藏' : ((cur.app_name && cur.app_name !== cur.package) ? cur.app_name : (cur.package || '—'))) : '—';
 
+      const paused = !!(hb && hb.paused === 1);
+      const version = (detail.client_version || (hb && hb.app_version) || '—');
+      const platform = detail.platform || '—';
+      const idleText = hb ? (
+        (hb.screen_on === 0 || hb.screen_on === false ? '息屏' : '亮屏') +
+        (hb.idle_seconds != null ? (' · 空闲 ' + Math.round(Number(hb.idle_seconds)) + ' 秒') : '')
+      ) : '—';
+      const mediaText = hb && hb.media_title ? (hb.media_title + (hb.media_artist ? ' — ' + hb.media_artist : '') + (hb.media_playing ? '（播放中）' : '（已暂停）') + (hb.media_source ? ' · ' + hb.media_source : '')) : '—';
+      const storageText = hb && typeof hb.storage_percent === 'number' ? (Math.round(hb.storage_percent) + '% 已用' + (hb.storage_free_gb != null ? ' · 剩余 ' + Number(hb.storage_free_gb).toFixed(1) + ' GB' : '')) : '—';
+      const screenUsage = hb && hb.screen_usage_min != null ? (hb.screen_usage_min + ' 分钟') : '—';
+      const signalText = hb && hb.signal ? hb.signal : '—';
+      const stepsText = hb && hb.steps != null ? (hb.steps + ' 步') : '—';
+      const fences = Array.isArray(detail.geofences) ? detail.geofences : [];
+      const geoEvents = Array.isArray(detail.recent_geofence_events) ? detail.recent_geofence_events : [];
+
       let html = '';
-      html += '<div class="card"><h3>设备状态</h3>' +
+      html += '<div class="card"><h3>' + esc(detail.name) + ' · 设备状态</h3>' +
         '<div class="kv"><span class="k">在线状态</span><span class="v ' + (online ? 'ok' : 'warn') + '">' + (online ? '在线' : '离线') + '</span></div>' +
+        '<div class="kv"><span class="k">共享状态</span><span class="v ' + (paused ? 'warn' : 'ok') + '">' + (paused ? '已暂停共享' : (online ? '正在共享' : '—')) + '</span></div>' +
         '<div class="kv"><span class="k">最后活动</span><span class="v">' + fmtTs(detail.last_seen) + '</span></div>' +
-        (hb ? '<div class="kv"><span class="k">网络</span><span class="v">' + esc(net) + '</span></div>' : '') +
+        '<div class="kv"><span class="k">类型 / 版本</span><span class="v">' + esc(platform) + ' · ' + esc(version) + '</span></div>' +
+        (hb ? '<div class="kv"><span class="k">网络</span><span class="v">' + esc(net) + (hb.signal ? ' · ' + esc(hb.signal) : '') + '</span></div>' : '') +
         (hb ? '<div class="kv"><span class="k">电量</span><span class="v">' + esc(battery) + '</span></div>' : '') +
-        (hb ? '<div class="kv"><span class="k">画面共享</span><span class="v ' + (sharing ? 'ok' : '') + '">' + (sharing ? '已开启' : '未开启') + '</span></div>' : '') +
-        '<div class="kv"><span class="k">当前应用</span><span class="v">' + esc(curText) + '</span></div></div>';
+        (hb ? '<div class="kv"><span class="k">屏幕/空闲</span><span class="v">' + esc(idleText) + '</span></div>' : '') +
+        (hb ? '<div class="kv"><span class="k">画面共享</span><span class="v ' + (sharing ? 'ok' : '') + '">' + (sharing ? '已开启（限时）' : '未开启') + '</span></div>' : '') +
+        (hb ? '<div class="kv"><span class="k">正在听</span><span class="v">' + esc(mediaText) + '</span></div>' : '') +
+        (hb && hb.manual_status ? '<div class="kv"><span class="k">手动状态</span><span class="v">' + esc(hb.manual_status) + '</span></div>' : '') +
+        '<div class="kv"><span class="k">当前应用</span><span class="v">' + esc(curText) + '</span></div>' +
+        (hb ? '<div class="detail-sep"></div>' +
+          '<div class="kv"><span class="k">存储</span><span class="v">' + esc(storageText) + '</span></div>' +
+          '<div class="kv"><span class="k">今日屏幕时间</span><span class="v">' + esc(screenUsage) + '</span></div>' +
+          '<div class="kv"><span class="k">信号 / 步数</span><span class="v">' + esc(signalText) + ' · ' + esc(stepsText) + '</span></div>' : '') +
+        '<div class="ops-row">' +
+          '<button type="button" id="renameDevBtn">重命名</button>' +
+          '<button type="button" class="primary" id="reqLocBtn" ' + (remoteLocBusy ? 'disabled' : '') + '>' + (remoteLocBusy ? '等待手机确认…' : '请求定位') + '</button>' +
+          '<button type="button" id="rotateTokBtn">重置令牌</button>' +
+          '<button type="button" class="danger" id="revokeDevBtn">吊销</button>' +
+          '<button type="button" class="danger" id="deleteDevBtn">解绑</button>' +
+        '</div>' +
+        (remoteLocMsg ? '<div class="msg" style="color:var(--muted)">' + esc(remoteLocMsg) + '</div>' : '') +
+        (deviceOpsMsg ? '<div class="msg">' + esc(deviceOpsMsg) + '</div>' : '') +
+        '</div>';
+
+      html += '<div class="card"><h3>一键配对手机 App</h3>' +
+        '<div class="history-meta">在控制台生成一次性配对二维码（10 分钟有效），手机 App 扫码即可自动获得 API 地址和设备令牌，无需手填。</div>' +
+        '<div class="pair-box"><input id="pairName" class="m-input" maxlength="64" value="' + esc(pairName) + '" placeholder="新设备名称（如：我的手机）">' +
+        '<button type="button" id="pairGenBtn">生成配对二维码</button></div>' +
+        '<div id="pairTip" class="msg" hidden></div>' +
+        '<div id="pairResult" class="pair-result"></div></div>';
 
       html += '<div class="card"><h3>位置</h3>';
       if (!loc) {
@@ -1477,6 +1876,28 @@
           '<div class="kv"><span class="k">精度</span><span class="v">' + acc + '</span></div>' +
           '<div class="kv"><span class="k">时间</span><span class="v">' + fmtTs(loc.ts) + '</span></div>' +
           '<div class="row"><a href="' + amapUrl + '" target="_blank" rel="noopener"><button class="soft block" type="button">查看地图</button></a></div>';
+      }
+      html += '</div>';
+
+      html += '<div class="card"><h3>地点提醒（Geofence）</h3>' +
+        '<div class="history-meta">到达/离开这些地点时手机记录事件；公开页只显示城市级位置，详细地点只给控制台。</div>';
+      if (!fences.length) html += '<div class="manage-empty">还没有设置地点</div>';
+      else html += '<div class="manage-list">' + fences.map(f =>
+        '<div class="geo-item"><div><div>' + esc(f.name) + (f.public_label ? ' <span class="src-badge phone">公开标签</span>' : '') + '</div>' +
+        '<div class="g-meta">' + Number(f.lat).toFixed(4) + ', ' + Number(f.lon).toFixed(4) + ' · 半径 ' + Math.round(f.radius_m) + ' 米</div></div>' +
+        '<button type="button" class="del-btn geo-del-btn" data-id="' + f.id + '">删除</button></div>'
+      ).join('') + '</div>';
+      html += '<div class="detail-sep"></div><div class="form-grid">' +
+        '<label>名称<input id="geoName" class="m-input" maxlength="60" placeholder="家 / 学校 / 公司"></label>' +
+        '<label>半径（米）<input id="geoRadius" class="m-input" type="number" value="150" min="20" max="5000"></label>' +
+        '<label>纬度<input id="geoLat" class="m-input" type="number" step="0.000001" placeholder="32.9"></label>' +
+        '<label>经度<input id="geoLon" class="m-input" type="number" step="0.000001" placeholder="107.0"></label>' +
+        '</div><label class="check-line"><input type="checkbox" id="geoPublic"> 允许公开展示地点标签（默认只显示城市）</label>' +
+        '<div class="row"><button type="button" id="geoAddBtn">添加地点</button></div>';
+      if (geoEvents.length) {
+        html += '<div class="sub-head">最近到达/离开</div><ul class="usage">' + geoEvents.slice(0, 6).map(e =>
+          '<li><span class="a">' + (e.event === 'leave' ? '离开' : '到达') + ' · ' + esc(e.name || ('地点 #' + (e.geofence_id || ''))) + '</span><span class="t">' + fmtTs(e.ts) + '</span></li>'
+        ).join('') + '</ul>';
       }
       html += '</div>';
 
@@ -1510,6 +1931,17 @@
       if (titleEl) titleEl.oninput = () => { notifyTitle = titleEl.value; };
       const bodyEl = $('notifyBody');
       if (bodyEl) bodyEl.oninput = () => { notifyBody = bodyEl.value; };
+      const bindClick = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+      bindClick('renameDevBtn', renameSelectedDevice);
+      bindClick('reqLocBtn', requestLocation);
+      bindClick('rotateTokBtn', rotateSelectedToken);
+      bindClick('revokeDevBtn', revokeSelectedDevice);
+      bindClick('deleteDevBtn', deleteSelectedDevice);
+      bindClick('pairGenBtn', createPairing);
+      const pn = $('pairName'); if (pn) pn.oninput = () => { pairName = pn.value; };
+      renderPairResult();
+      const geoAddBtn = $('geoAddBtn'); if (geoAddBtn) geoAddBtn.onclick = addGeofence;
+      document.querySelectorAll('.geo-del-btn').forEach(btn => { btn.onclick = () => deleteGeofence(btn.dataset.id); });
     }
 
     $('batteryRange').addEventListener('click', function (e) {
@@ -1533,6 +1965,10 @@
       if (btn) showTab(btn.dataset.tab);
     });
     $('manageRefresh').addEventListener('click', function () { loadManage(); });
+    $('notifRefresh').addEventListener('click', function () { loadNotifications(); });
+    $('notifReadAll').addEventListener('click', markAllNotificationsRead);
+    $('draftsRefresh').addEventListener('click', function () { loadDrafts(); });
+    $('draftNewBtn').addEventListener('click', function () { showTab('posts'); openPostEditor(null); });
     $('cardsRefresh').addEventListener('click', function () { loadCards(); });
     $('cardAddBtn').addEventListener('click', function () { openCardEditor(null); });
     $('cardCancelBtn').addEventListener('click', closeCardEditor);
