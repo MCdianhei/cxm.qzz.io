@@ -158,6 +158,42 @@
     .geo-item .g-meta { font-size:11px; color:var(--muted); }
     .detail-sep { border-top:1px dashed var(--line); margin:9px 0 3px; padding-top:7px; }
     .comment-src { background:#fff8ee; border:1px solid #f3e2c8; border-radius:10px; padding:8px 10px; font-size:12px; color:#8a641f; line-height:1.6; margin-bottom:8px; }
+
+    .dash-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .dash-stat { background:#f7f8fa; border:1px solid #eef0f3; border-radius:12px; padding:9px 11px; }
+    .dash-stat .k { font-size:11px; color:var(--muted); }
+    .dash-stat .v { font-size:20px; font-weight:700; color:#26303c; line-height:1.3; }
+    .dash-stat .s { font-size:11px; color:var(--muted); }
+    .dash-chart { background:#f7f8fa; border:1px solid #eef0f3; border-radius:12px; padding:8px; margin-top:8px; }
+    .dash-chart svg { display:block; width:100%; height:auto; }
+    .dash-cols { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .dash-list { list-style:none; margin:0; padding:0; }
+    .dash-list li { display:flex; justify-content:space-between; gap:8px; padding:4px 0; font-size:13px; border-bottom:1px dashed #eef0f3; }
+    .dash-list li:last-child { border-bottom:0; }
+    .dash-act { display:flex; gap:8px; align-items:flex-start; padding:6px 0; border-bottom:1px dashed #eef0f3; font-size:12.5px; }
+    .dash-act:last-child { border-bottom:0; }
+    .dash-act .tag { flex:0 0 auto; font-size:10.5px; background:#eef3f8; color:var(--accent); border-radius:999px; padding:1px 7px; margin-top:2px; }
+    .dash-act .t { color:var(--muted); font-size:11px; margin-left:auto; white-space:nowrap; }
+    .theme-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+    .theme-grid label { font-size:12px; color:var(--muted); display:flex; flex-direction:column; gap:3px; }
+    .theme-grid input[type=color] { width:100%; height:34px; border:1px solid var(--line); border-radius:8px; padding:2px; background:#fff; }
+    .md-toolbar { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:6px; }
+    .md-toolbar button { border:1px solid var(--line); background:#fff; color:#4a525d; border-radius:8px; padding:4px 8px; font-size:12px; cursor:pointer; }
+    .md-toolbar button:hover { border-color:#cbdbe8; color:var(--accent); }
+    .md-toolbar button.active { background:#eef3f8; color:var(--accent); border-color:#cbdbe8; }
+    .post-preview { border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-height:180px; background:#fcfbfe; font-size:13.5px; line-height:1.75; color:#3d4254; }
+    .post-preview h1,.post-preview h2,.post-preview h3,.post-preview h4 { margin:10px 0 6px; color:#242838; }
+    .post-preview h1 { font-size:19px; } .post-preview h2 { font-size:17px; } .post-preview h3 { font-size:15px; }
+    .post-preview p { margin:0 0 8px; } .post-preview blockquote { margin:0 0 8px; padding:5px 10px; border-left:3px solid var(--accent); background:#eef3f8; border-radius:0 8px 8px 0; }
+    .post-preview pre { background:#f4f2f8; border-radius:9px; padding:8px 10px; overflow-x:auto; font-size:12px; }
+    .post-preview code { font-family:ui-monospace,Menlo,Consolas,monospace; background:#f0eef6; padding:1px 4px; border-radius:4px; font-size:0.92em; }
+    .post-preview pre code { background:transparent; padding:0; }
+    .post-preview img { max-width:100%; border-radius:9px; display:block; margin:6px 0; }
+    .post-preview ul,.post-preview ol { margin:0 0 8px; padding-left:20px; }
+    .post-metabar { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:4px; font-size:11.5px; color:var(--muted); }
+    .backup-box { background:#fff8ee; border:1px solid #f3e2c8; border-radius:10px; padding:9px 10px; font-size:12px; color:#8a641f; line-height:1.6; margin-bottom:8px; }
+    .backup-file { width:100%; border:1px solid var(--line); border-radius:9px; padding:7px 9px; font-size:12px; background:#fff; }
+    @media (max-width: 560px) { .dash-cols { grid-template-columns:1fr; } .theme-grid { grid-template-columns:1fr 1fr; } }
   </style>
 </head>
 <body>
@@ -201,6 +237,7 @@
         <button type="button" class="console-tab active" data-tab="devices">设备</button>
         <button type="button" class="console-tab" data-tab="history">历史轨迹</button>
         <button type="button" class="console-tab" data-tab="battery">电量</button>
+        <button type="button" class="console-tab" data-tab="data">数据看板</button>
         <button type="button" class="console-tab" data-tab="notifications">通知中心<span class="nav-badge" id="notifBadge" hidden>0</span></button>
         <button type="button" class="console-tab" data-tab="messages">留言审核</button>
         <button type="button" class="console-tab" data-tab="cards">卡片</button>
@@ -242,6 +279,42 @@
         </div>
         <div id="batteryMeta" class="history-meta">—</div>
         <div class="battery-chart"><svg id="batteryChart" viewBox="0 0 640 200" role="img" aria-label="电量折线图"></svg></div>
+      </div>
+      </div>
+      <div class="tab-panel" id="panel-data" hidden>
+      <div class="card" id="dashCard">
+        <div class="history-head">
+          <h3>数据看板</h3>
+          <div class="range"><button class="range-btn" id="dashRefresh" type="button">刷新</button></div>
+        </div>
+        <div id="dashNotice" class="history-meta">加载中…</div>
+        <div id="dashStats" class="dash-grid"></div>
+        <div class="dash-chart"><div class="history-meta" id="dashVisitsMeta">访问趋势</div><svg id="dashVisitsChart" viewBox="0 0 640 190" role="img" aria-label="访问趋势"></svg></div>
+        <div class="dash-cols" style="margin-top:12px">
+          <div>
+            <div class="sub-head" style="margin-top:0">内容与互动</div>
+            <ul id="dashContentList" class="dash-list"></ul>
+          </div>
+          <div>
+            <div class="sub-head" style="margin-top:0">设备与存储</div>
+            <ul id="dashDeviceList" class="dash-list"></ul>
+          </div>
+        </div>
+        <div class="dash-chart"><div class="history-meta">近 14 天点赞</div><svg id="dashLikesChart" viewBox="0 0 640 120" role="img" aria-label="点赞趋势"></svg></div>
+        <div class="sub-head">最近动态</div>
+        <div id="dashActivity"></div>
+      </div>
+      <div class="card" id="backupCard">
+        <div class="history-head">
+          <h3>备份与恢复（导入 / 导出）</h3>
+          <div class="range"><button class="range-btn" id="backupListRefresh" type="button">刷新列表</button></div>
+        </div>
+        <div class="backup-box">导出会打包数据库全部表（含设备令牌与站点设置，请妥善保管）以及照片/截图文件；导入会<strong>覆盖</strong>当前数据库与照片/截图。建议定期下载备份。</div>
+        <div class="row" style="margin-top:0"><button id="backupExportBtn" type="button">导出完整备份 (.zip)</button></div>
+        <div class="row"><input id="backupFile" class="backup-file" type="file" accept=".zip,application/zip"><button id="backupImportBtn" type="button" style="flex:0 0 auto">导入并覆盖</button></div>
+        <div id="backupTip" class="msg" hidden></div>
+        <div class="sub-head">服务器上保留的最近备份</div>
+        <div id="backupList" class="manage-empty">—</div>
       </div>
       </div>
       <div class="tab-panel" id="panel-notifications" hidden>
@@ -343,7 +416,25 @@
             <label>链接标识 slug（可选，留空自动生成）<input id="postSlug" class="m-input" maxlength="80"></label>
             <label>摘要（可选）<input id="postSummary" class="m-input" maxlength="300"></label>
           </div>
-          <label>正文（支持简单 Markdown：# 标题、**粗体**、- 列表、```代码```、[链接](url)）<textarea id="postContent" class="m-textarea" style="min-height:200px"></textarea></label>
+          <label>正文（支持 Markdown：# 标题、**粗体**、*斜体*、- 列表、> 引用、```代码```、[链接](url)、![图片](url)）</label>
+          <div class="md-toolbar" id="postMdToolbar">
+            <button type="button" data-md="h2" title="标题">H2</button>
+            <button type="button" data-md="h3" title="小标题">H3</button>
+            <button type="button" data-md="bold" title="粗体 (Ctrl+B)"><strong>B</strong></button>
+            <button type="button" data-md="italic" title="斜体 (Ctrl+I)"><em>I</em></button>
+            <button type="button" data-md="ul" title="无序列表">• 列表</button>
+            <button type="button" data-md="ol" title="有序列表">1. 列表</button>
+            <button type="button" data-md="quote" title="引用">引用</button>
+            <button type="button" data-md="code" title="代码块">代码</button>
+            <button type="button" data-md="link" title="链接">链接</button>
+            <button type="button" data-md="image" title="图片">图片</button>
+            <button type="button" data-md="hr" title="分隔线">分隔线</button>
+            <button type="button" id="postPreviewBtn" title="切换预览">预览</button>
+            <button type="button" id="postRestoreBtn" title="清空本地暂存" hidden>清除暂存</button>
+          </div>
+          <textarea id="postContent" class="m-textarea" style="min-height:220px" spellcheck="false"></textarea>
+          <div id="postPreview" class="post-preview" hidden></div>
+          <div class="post-metabar"><span id="postCount">0 字</span><span id="postAutoTip"></span></div>
           <label class="check-line"><input type="checkbox" id="postPublished" checked> 公开发布</label>
           <div class="row">
             <button id="postSaveBtn" type="button">保存文章</button>
@@ -406,9 +497,54 @@
             <label>giscus 仓库（owner/repo）<input id="siteGiscusRepo" class="m-input" maxlength="120"></label>
             <label>giscus 分类<input id="siteGiscusCategory" class="m-input" maxlength="80" placeholder="General"></label>
             <label>giscus repo id（可留空自动获取）<input id="siteGiscusRepoId" class="m-input" maxlength="80"></label>
+            <label>Turnstile site key（可选，配置后替代内置人机检测）<input id="siteTurnstileKey" class="m-input" maxlength="100" placeholder="0x4AAAAAAA..."></label>
           </div>
           <label>站点描述（中文）<textarea id="siteDesc" class="m-textarea" maxlength="300"></textarea></label>
           <label>Site description (English)<textarea id="siteDescEn" class="m-textarea" maxlength="300"></textarea></label>
+          <details style="margin-top:8px">
+            <summary style="font-size:13px;color:var(--accent);cursor:pointer">其他联合国工作语言：Français / Español / Русский / العربية（留空则回退英文/中文）</summary>
+            <div class="form-grid" style="margin-top:8px">
+              <label>顶部小字（Français）<input id="siteTaglineFr" class="m-input" maxlength="80"></label>
+              <label>顶部小字（Español）<input id="siteTaglineEs" class="m-input" maxlength="80"></label>
+              <label>顶部小字（Русский）<input id="siteTaglineRu" class="m-input" maxlength="80"></label>
+              <label>顶部小字（العربية）<input id="siteTaglineAr" class="m-input" maxlength="80"></label>
+              <label>页脚（Français）<input id="siteFooterFr" class="m-input" maxlength="150"></label>
+              <label>页脚（Español）<input id="siteFooterEs" class="m-input" maxlength="150"></label>
+              <label>页脚（Русский）<input id="siteFooterRu" class="m-input" maxlength="150"></label>
+              <label>页脚（العربية）<input id="siteFooterAr" class="m-input" maxlength="150"></label>
+            </div>
+            <label>Description (Français)<textarea id="siteDescFr" class="m-textarea" maxlength="300"></textarea></label>
+            <label>Descripción (Español)<textarea id="siteDescEs" class="m-textarea" maxlength="300"></textarea></label>
+            <label>Описание (Русский)<textarea id="siteDescRu" class="m-textarea" maxlength="300"></textarea></label>
+            <label>الوصف (العربية)<textarea id="siteDescAr" class="m-textarea" maxlength="300"></textarea></label>
+          </details>
+          <div class="sub-head">主题自定义</div>
+          <div class="form-grid">
+            <label>主题预设<select id="themePreset" class="m-input">
+              <option value="default">粉蓝白（默认 trans flag）</option>
+              <option value="ocean">海洋蓝</option>
+              <option value="forest">森林绿</option>
+              <option value="sunset">落日橙</option>
+              <option value="lavender">薰衣草紫</option>
+              <option value="mono">极简灰</option>
+              <option value="custom">自定义</option>
+            </select></label>
+            <label>背景风格<select id="themeBgStyle" class="m-input">
+              <option value="gradient">渐变光晕</option>
+              <option value="mesh">多点渐变</option>
+              <option value="plain">纯色</option>
+            </select></label>
+            <label>卡片圆角（8–40）<input id="themeRadius" class="m-input" type="number" min="8" max="40" value="26"></label>
+          </div>
+          <div class="theme-grid" style="margin-top:8px">
+            <label>强调色 accent<input id="themeAccent" type="color" value="#5b7fd6"></label>
+            <label>深强调色 accent deep<input id="themeAccentDeep" type="color" value="#3f5fa8"></label>
+            <label>粉色 pink<input id="themePink" type="color" value="#e88ab5"></label>
+            <label>蓝色 blue<input id="themeBlue" type="color" value="#7fb2ec"></label>
+            <label>浅色背景<input id="themeBg" type="color" value="#faf7fb"></label>
+            <label>深色背景<input id="themeBgDark" type="color" value="#0d1019"></label>
+          </div>
+          <div class="history-meta">保存后刷新网站生效；喜欢某个预设可在选择后继续微调颜色，再保存。</div>
           <div id="siteTip" class="msg" hidden></div>
         </div>
       </div>
@@ -727,7 +863,7 @@
 
     async function boot() {
       const hash = (location.hash || '').replace('#', '');
-      const allowed = ['devices', 'history', 'battery', 'notifications', 'messages', 'cards', 'rail', 'posts', 'drafts', 'photos', 'site'];
+      const allowed = ['devices', 'history', 'battery', 'data', 'notifications', 'messages', 'cards', 'rail', 'posts', 'drafts', 'photos', 'site'];
       showTab(allowed.indexOf(hash) >= 0 ? hash : 'devices');
       await refresh(true);
       loadManage().catch(() => {});
@@ -736,6 +872,7 @@
       loadPhotosAdmin().catch(() => {});
       loadNotifications().catch(() => {});
       loadDrafts().catch(() => {});
+      loadDashboard().catch(() => {});
       if (timer) clearInterval(timer);
       timer = setInterval(() => {
         if (shotBusy || document.visibilityState !== 'visible') return;
@@ -1157,6 +1294,142 @@
     // ---------------- 文章管理 ----------------
     let editingPostId = null;
 
+    let postPreviewOn = false;
+    let postAutosaveTimer = null;
+    function postAutosaveKey() { return 'hm_post_autosave_' + (editingPostId == null ? 'new' : editingPostId); }
+    function updatePostMetaBar() {
+      var text = $('postContent').value || '';
+      var words = (text.match(/[\u4e00-\u9fff]|[A-Za-z0-9_]+/g) || []).length;
+      var cn = $('postCount');
+      if (cn) cn.textContent = text.length + ' 字符 · 约 ' + words + ' 词';
+      if (postPreviewOn) updatePostPreview();
+    }
+    function savePostAutosaveLocal() {
+      try {
+        var data = {
+          title: $('postTitle').value, slug: $('postSlug').value, summary: $('postSummary').value,
+          content: $('postContent').value, published: $('postPublished').checked, ts: Date.now()
+        };
+        localStorage.setItem(postAutosaveKey(), JSON.stringify(data));
+        var tip = $('postAutoTip');
+        if (tip) tip.textContent = '已本地暂存 ' + fmtTs(Date.now() / 1000);
+        var rb = $('postRestoreBtn');
+        if (rb) rb.hidden = false;
+      } catch (_) {}
+    }
+    function clearPostAutosaveLocal() {
+      try { localStorage.removeItem(postAutosaveKey()); } catch (_) {}
+      var tip = $('postAutoTip'); if (tip) tip.textContent = '';
+      var rb = $('postRestoreBtn'); if (rb) rb.hidden = true;
+    }
+    function escPreview(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+    function renderPreviewMarkdown(src) {
+      var lines = String(src || '').replace(/\r\n/g, '\n').split('\n');
+      var out = [], inCode = false, codeBuf = [], listBuf = [], listType = 'ul', paraBuf = [], quoteBuf = [];
+      function inline(t) {
+        var x = escPreview(t);
+        x = x.replace(/`([^`]+)`/g, '<code>$1</code>');
+        x = x.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, function (m, alt, url) { return /^(https?:\/\/|\/)/i.test(url) ? '<img src="' + escPreview(url) + '" alt="' + escPreview(alt) + '" loading="lazy">' : m; });
+        x = x.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+        x = x.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        x = x.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+        x = x.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+        return x;
+      }
+      function flushPara() { if (paraBuf.length) { out.push('<p>' + paraBuf.map(inline).join('<br>') + '</p>'); paraBuf = []; } }
+      function flushList() { if (listBuf.length) { out.push('<' + listType + '>' + listBuf.map(function (x) { return '<li>' + inline(x) + '</li>'; }).join('') + '</' + listType + '>'); listBuf = []; } }
+      function flushQuote() { if (quoteBuf.length) { out.push('<blockquote>' + quoteBuf.map(inline).join('<br>') + '</blockquote>'); quoteBuf = []; } }
+      lines.forEach(function (line) {
+        var tr = line.trim();
+        if (/^```/.test(tr)) {
+          flushPara(); flushList(); flushQuote();
+          if (inCode) { out.push('<pre><code>' + escPreview(codeBuf.join('\n')) + '</code></pre>'); codeBuf = []; inCode = false; } else inCode = true;
+          return;
+        }
+        if (inCode) { codeBuf.push(line); return; }
+        if (!tr) { flushPara(); flushList(); flushQuote(); return; }
+        if (/^(-{3,}|\*{3,}|_{3,})$/.test(tr)) { flushPara(); flushList(); flushQuote(); out.push('<hr>'); return; }
+        var hm = line.match(/^(#{1,4})\s+(.*)$/);
+        if (hm) { flushPara(); flushList(); flushQuote(); var lv = Math.min(4, hm[1].length); out.push('<h' + lv + '>' + inline(hm[2]) + '</h' + lv + '>'); return; }
+        var qm = line.match(/^\s*>\s?(.*)$/);
+        if (qm) { flushPara(); flushList(); quoteBuf.push(qm[1]); return; }
+        flushQuote();
+        var ulm = line.match(/^\s*[-*+]\s+(.*)$/);
+        if (ulm) { flushPara(); if (listBuf.length && listType !== 'ul') flushList(); listType = 'ul'; listBuf.push(ulm[1]); return; }
+        var olm = line.match(/^\s*\d+[.)]\s+(.*)$/);
+        if (olm) { flushPara(); if (listBuf.length && listType !== 'ol') flushList(); listType = 'ol'; listBuf.push(olm[1]); return; }
+        flushList(); paraBuf.push(line);
+      });
+      if (inCode) out.push('<pre><code>' + escPreview(codeBuf.join('\n')) + '</code></pre>');
+      flushPara(); flushList(); flushQuote();
+      return out.join('');
+    }
+    function updatePostPreview() {
+      var pv = $('postPreview');
+      if (!pv) return;
+      pv.innerHTML = renderPreviewMarkdown($('postContent').value) || '<span style="color:#8a94a3">（暂无内容）</span>';
+    }
+    function togglePostPreview() {
+      postPreviewOn = !postPreviewOn;
+      $('postPreview').hidden = !postPreviewOn;
+      $('postContent').hidden = postPreviewOn;
+      $('postPreviewBtn').classList.toggle('active', postPreviewOn);
+      $('postPreviewBtn').textContent = postPreviewOn ? '编辑' : '预览';
+      if (postPreviewOn) updatePostPreview();
+    }
+    function windowSelectionText(textarea) {
+      return { start: textarea.selectionStart || 0, end: textarea.selectionEnd || 0, value: textarea.value || '' };
+    }
+    function applyMdEdit(mode) {
+      var ta = $('postContent');
+      if (!ta) return;
+      var sel = windowSelectionText(ta);
+      var before = sel.value.slice(0, sel.start), mid = sel.value.slice(sel.start, sel.end), after = sel.value.slice(sel.end);
+      var out = sel.value, newStart = sel.start, newEnd = sel.end;
+      function wrap(pre, post, ph) {
+        var inner = mid || ph;
+        out = before + pre + inner + post + after;
+        newStart = before.length + pre.length;
+        newEnd = newStart + inner.length;
+      }
+      function prefixLines(pre) {
+        var lineStart = before.lastIndexOf('\n') + 1;
+        var block = sel.value.slice(lineStart, sel.end || sel.start);
+        if (!block) block = '';
+        var lines = (block || '文字').split('\n');
+        var edited = lines.map(function (l) { return pre + l; }).join('\n');
+        out = sel.value.slice(0, lineStart) + edited + after;
+        newStart = lineStart + edited.length;
+        newEnd = newStart;
+      }
+      if (mode === 'bold') wrap('**', '**', '粗体文字');
+      else if (mode === 'italic') wrap('*', '*', '斜体文字');
+      else if (mode === 'code') wrap('\n```\n', '\n```\n', '代码');
+      else if (mode === 'h2') prefixLines('## ');
+      else if (mode === 'h3') prefixLines('### ');
+      else if (mode === 'ul') prefixLines('- ');
+      else if (mode === 'ol') prefixLines('1. ');
+      else if (mode === 'quote') prefixLines('> ');
+      else if (mode === 'hr') { out = before + '\n---\n' + after; newStart = newEnd = before.length + 5; }
+      else if (mode === 'link') {
+        var url = prompt('链接地址（https://...）', 'https://');
+        if (!url) return;
+        var label = mid || '链接文字';
+        out = before + '[' + label + '](' + url + ')' + after;
+        newStart = before.length + 1; newEnd = newStart + label.length;
+      } else if (mode === 'image') {
+        var imgUrl = prompt('图片地址（https://... 或 /assets/...）', 'https://');
+        if (!imgUrl) return;
+        var alt = mid || '图片描述';
+        out = before + '![' + alt + '](' + imgUrl + ')' + after;
+        newStart = before.length + 2; newEnd = newStart + alt.length;
+      }
+      ta.value = out;
+      ta.focus();
+      try { ta.setSelectionRange(newStart, newEnd); } catch (_) {}
+      ta.dispatchEvent(new Event('input'));
+    }
+
     function openPostEditor(post) {
       editingPostId = post ? post.id : null;
       $('postTitle').value = post ? (post.title || '') : '';
@@ -1164,11 +1437,44 @@
       $('postSummary').value = post ? (post.summary || '') : '';
       $('postContent').value = post ? (post.content || '') : '';
       $('postPublished').checked = post ? post.published !== false : true;
+      postPreviewOn = false;
+      $('postPreview').hidden = true;
+      $('postContent').hidden = false;
+      $('postPreviewBtn').classList.remove('active');
+      $('postPreviewBtn').textContent = '预览';
       $('postEditTip').hidden = true;
+      $('postAutoTip').textContent = '';
+      $('postRestoreBtn').hidden = true;
+      // restore local autosave if present and different
+      try {
+        var raw = localStorage.getItem(postAutosaveKey());
+        if (raw) {
+          var saved = JSON.parse(raw);
+          if (saved && (saved.content || '') !== (post ? (post.content || '') : '')) {
+            if (confirm('发现上次未保存的本地编辑内容，是否恢复？')) {
+              $('postTitle').value = saved.title || '';
+              $('postSlug').value = saved.slug || '';
+              $('postSummary').value = saved.summary || '';
+              $('postContent').value = saved.content || '';
+              $('postPublished').checked = saved.published !== false;
+              $('postAutoTip').textContent = '已恢复本地暂存';
+            }
+          }
+          $('postRestoreBtn').hidden = false;
+        }
+      } catch (_) {}
+      updatePostMetaBar();
       $('postEditor').hidden = false;
       $('postEditor').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-    function closePostEditor() { editingPostId = null; $('postEditor').hidden = true; }
+    function closePostEditor() {
+      editingPostId = null;
+      postPreviewOn = false;
+      if ($('postPreview')) $('postPreview').hidden = true;
+      if ($('postContent')) $('postContent').hidden = false;
+      if ($('postPreviewBtn')) { $('postPreviewBtn').classList.remove('active'); $('postPreviewBtn').textContent = '预览'; }
+      $('postEditor').hidden = true;
+    }
 
     async function loadPostsAdmin() {
       const notice = $('postsNotice'), list = $('postsList');
@@ -1232,9 +1538,11 @@
         showTip(res.status === 401 ? '登录已过期' : ((res.data && res.data.detail) ? String(res.data.detail) : '保存失败'));
         return;
       }
+      clearPostAutosaveLocal();
       closePostEditor();
       await loadPostsAdmin();
       loadDrafts().catch(() => {});
+      loadDashboard().catch(() => {});
     }
 
     // ---------------- 照片墙管理 ----------------
@@ -1599,9 +1907,255 @@
       await loadDetail(); render();
     }
 
+    // ---------------- 数据看板 ----------------
+    function fmtBytes(n) {
+      var v = Number(n) || 0;
+      if (v < 1024) return v + ' B';
+      if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' KB';
+      if (v < 1024 * 1024 * 1024) return (v / (1024 * 1024)).toFixed(1) + ' MB';
+      return (v / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    }
+    function drawDashVisits(points) {
+      var svg = $('dashVisitsChart');
+      var meta = $('dashVisitsMeta');
+      if (!svg || !meta) return;
+      var pts = Array.isArray(points) ? points : [];
+      var ready = pts.length > 0;
+      if (!ready) {
+        svg.innerHTML = '<text x="320" y="100" text-anchor="middle" font-size="12" fill="#9aa4b2">暂无访问数据</text>';
+        if (meta) meta.textContent = '访问趋势（Cloudflare 未返回数据）';
+        return;
+      }
+      var totalV = pts.reduce(function (a, p) { return a + (Number(p.visits) || 0); }, 0);
+      var totalP = pts.reduce(function (a, p) { return a + (Number(p.pageviews) || 0); }, 0);
+      meta.textContent = '近 ' + pts.length + ' 天访问趋势 · ' + totalV + ' 次访问 / ' + totalP + ' 次浏览';
+      var W = 640, H = 190, L = 40, R = 18, pT = 18, pB = 30;
+      var n = pts.length;
+      var maxV = 1;
+      pts.forEach(function (p) { maxV = Math.max(maxV, Number(p.visits) || 0); });
+      maxV = Math.max(4, Math.ceil(maxV / 4) * 4);
+      function x(i) { return n === 1 ? (L + (W - L - R) / 2) : (L + (W - L - R) * i / (n - 1)); }
+      function y(v) { return pT + (H - pT - pB) * (1 - Math.max(0, Number(v) || 0) / maxV); }
+      var parts = ['<defs><linearGradient id="dashFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f7cac" stop-opacity="0.28"/><stop offset="1" stop-color="#4f7cac" stop-opacity="0"/></linearGradient></defs>'];
+      for (var t = 0; t <= 4; t++) {
+        var vv = Math.round(maxV * t / 4), yy = y(vv).toFixed(1);
+        parts.push('<line x1="' + L + '" y1="' + yy + '" x2="' + (W - R) + '" y2="' + yy + '" stroke="#e3e8ee" stroke-width="1"/>');
+        parts.push('<text x="' + (L - 6) + '" y="' + (Number(yy) + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="#9aa4b2">' + vv + '</text>');
+      }
+      var line = pts.map(function (p, i) { return (i === 0 ? 'M' : 'L') + x(i).toFixed(1) + ' ' + y(p.visits).toFixed(1); }).join(' ');
+      var area = line + ' L' + x(n - 1).toFixed(1) + ' ' + y(0).toFixed(1) + ' L' + x(0).toFixed(1) + ' ' + y(0).toFixed(1) + ' Z';
+      parts.push('<path d="' + area + '" fill="url(#dashFill)"/>');
+      parts.push('<path d="' + line + '" fill="none" stroke="#4f7cac" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>');
+      pts.forEach(function (p, i) {
+        var cx = x(i).toFixed(1), cy = y(p.visits).toFixed(1);
+        parts.push('<g><title>' + esc(p.date + ' · ' + p.visits + ' 访问 · ' + (p.pageviews || 0) + ' 浏览') + '</title><circle cx="' + cx + '" cy="' + cy + '" r="3.2" fill="#fff" stroke="#4f7cac" stroke-width="1.8"/></g>');
+        if (n <= 8 || i % Math.ceil(n / 8) === 0 || i === n - 1) {
+          parts.push('<text x="' + cx + '" y="' + (H - 9) + '" text-anchor="middle" font-size="9" fill="#9aa4b2">' + esc(String(p.date || '').slice(5)) + '</text>');
+        }
+      });
+      svg.innerHTML = parts.join('');
+    }
+    function drawDashLikes(byDay) {
+      var svg = $('dashLikesChart');
+      if (!svg) return;
+      var days = Array.isArray(byDay) ? byDay : [];
+      if (!days.length) { svg.innerHTML = ''; return; }
+      var W = 640, H = 120, L = 28, R = 12, pT = 12, pB = 22;
+      var maxV = Math.max.apply(null, days.map(function (d) { return Number(d.count) || 0; }).concat([1]));
+      var n = days.length, gap = 6;
+      var bw = Math.max(4, (W - L - R - gap * (n - 1)) / n);
+      var parts = [];
+      days.forEach(function (d, i) {
+        var v = Number(d.count) || 0;
+        var h = (H - pT - pB) * v / maxV;
+        var bx = L + i * (bw + gap);
+        var by = H - pB - h;
+        parts.push('<g><title>' + esc(d.day + ' · ' + v + ' 个赞') + '</title><rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, h).toFixed(1) + '" rx="3" fill="' + (v > 0 ? '#e88ab5' : '#eef0f4') + '"/></g>');
+        if (i % 2 === 0 || i === n - 1) parts.push('<text x="' + (bx + bw / 2).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle" font-size="9" fill="#9aa4b2">' + esc(String(d.day || '').slice(5)) + '</text>');
+      });
+      svg.innerHTML = parts.join('');
+    }
+    async function loadDashboard() {
+      var notice = $('dashNotice');
+      if (!notice) return;
+      notice.textContent = '加载看板数据…';
+      var res = await adminFetch('/api/v1/admin/dashboard');
+      if (!res.ok) { notice.textContent = res.status === 401 ? '登录已过期，请重新登录' : '看板加载失败'; return; }
+      var d = res.data || {};
+      var v = d.visits || {}, c = d.content || {}, lk = d.likes || {}, st = d.storage || {}, dv = d.devices || {};
+      var stats = [
+        ['近 7 天访问', v.last7 != null ? v.last7 : '—', '浏览 ' + (v.last7_pageviews || 0) + ' · 今日 ' + (v.today || 0)],
+        ['累计点赞', lk.total || 0, '今日 ' + (lk.today || 0)],
+        ['待审核留言', c.messages_pending || 0, '已展示 ' + (c.messages_approved || 0) + ' / 共 ' + (c.messages_total || 0)],
+        ['匿名提问', c.questions_total || 0, '公开回答 ' + (c.questions_public || 0)],
+        ['文章', (c.posts_published || 0) + ' 已发布', '草稿 ' + (c.posts_drafts || 0)],
+        ['照片', c.photos_total || 0, '相册 ' + (c.albums || 0)],
+        ['在线设备', (dv.online || 0) + ' / ' + (dv.total || 0), '未读通知 ' + (c.notifications_unread || 0)],
+        ['数据占用', fmtBytes((st.db_bytes || 0) + (st.photos_bytes || 0) + (st.screenshots_bytes || 0)), '数据库 ' + fmtBytes(st.db_bytes || 0)]
+      ];
+      $('dashStats').innerHTML = stats.map(function (x) {
+        return '<div class="dash-stat"><div class="k">' + esc(x[0]) + '</div><div class="v">' + esc(String(x[1])) + '</div><div class="s">' + esc(x[2]) + '</div></div>';
+      }).join('');
+      notice.textContent = '更新于 ' + fmtTs(d.updated_at);
+      drawDashVisits(v.points || []);
+      drawDashLikes(lk.by_day || []);
+      $('dashContentList').innerHTML = [
+        ['已发布 / 草稿文章', (c.posts_published || 0) + ' / ' + (c.posts_drafts || 0)],
+        ['照片 / 相册', (c.photos_total || 0) + ' / ' + (c.albums || 0)],
+        ['留言 待审核 / 总计', (c.messages_pending || 0) + ' / ' + (c.messages_total || 0)],
+        ['提问 总数 / 公开', (c.questions_total || 0) + ' / ' + (c.questions_public || 0)],
+        ['未读通知', c.notifications_unread || 0],
+        ['地点事件', c.geofence_events || 0]
+      ].map(function (r) { return '<li><span>' + esc(r[0]) + '</span><strong>' + esc(String(r[1])) + '</strong></li>'; }).join('');
+      var devList = (dv.list || []).map(function (x) {
+        return '<li><span>' + esc(x.name) + ' <em style="color:#8a94a3;font-style:normal">' + esc(x.platform || '') + ' v' + esc(x.client_version || '—') + '</em></span><span style="color:' + (x.online ? 'var(--ok)' : 'var(--muted)') + '">' + (x.online ? '在线' : '离线') + '</span></li>';
+      }).join('');
+      $('dashDeviceList').innerHTML = devList + [
+        ['照片文件', (st.photos_files || 0) + ' · ' + fmtBytes(st.photos_bytes || 0)],
+        ['截图文件', (st.screenshots_files || 0) + ' · ' + fmtBytes(st.screenshots_bytes || 0)],
+        ['备份文件', (st.backups_files || 0) + ' · ' + fmtBytes(st.backups_bytes || 0)]
+      ].map(function (r) { return '<li><span>' + esc(r[0]) + '</span><strong>' + esc(String(r[1])) + '</strong></li>'; }).join('');
+      var acts = Array.isArray(d.activity) ? d.activity : [];
+      $('dashActivity').innerHTML = acts.length ? acts.map(function (a) {
+        return '<div class="dash-act"><span class="tag">' + esc(({ message: '留言', question: '提问', like: '点赞', comment: '评论', device: '设备' })[a.type] || a.type || '动态') + '</span><div><strong>' + esc(a.title || '') + '</strong>' + (a.body ? '<div style="color:#4a525d">' + esc(a.body) + '</div>' : '') + '</div><span class="t">' + fmtTs(a.created_at) + ' · ' + esc(a.meta || '') + '</span></div>';
+      }).join('') : '<div class="manage-empty">暂无动态</div>';
+    }
+    async function loadBackupList() {
+      var box = $('backupList');
+      if (!box) return;
+      var res = await adminFetch('/api/v1/admin/backup/list');
+      if (!res.ok) { box.textContent = '备份列表加载失败'; return; }
+      var items = Array.isArray(res.data && res.data.backups) ? res.data.backups : [];
+      box.innerHTML = items.length ? '<ul class="manage-list">' + items.map(function (b) {
+        return '<li class="manage-item" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>' + esc(b.name) + '</span><span style="color:#8a94a3">' + fmtBytes(b.size) + ' · ' + fmtTs(b.created_at) + ' <button type="button" class="range-btn backup-dl-btn" data-name="' + esc(b.name) + '">下载</button></span></li>';
+      }).join('') + '</ul>' : '<div class="manage-empty">服务器上还没有备份文件</div>';
+      box.querySelectorAll('.backup-dl-btn').forEach(function (btn) {
+        btn.onclick = async function () {
+          var name = btn.getAttribute('data-name');
+          var tip = $('backupTip');
+          try {
+            var resp = await fetch(API + '/api/v1/admin/backup/download/' + encodeURIComponent(name), { headers: { 'Authorization': 'Bearer ' + token } });
+            if (resp.status === 401) { logout('登录已失效，请重新输入密码'); return; }
+            if (!resp.ok) throw new Error('下载失败 (' + resp.status + ')');
+            var blob = await resp.blob();
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+          } catch (e) { if (tip) { tip.textContent = e.message || '下载失败'; tip.style.color = 'var(--warn)'; tip.hidden = false; } }
+        };
+      });
+    }
+    async function exportBackup() {
+      var tip = $('backupTip');
+      function show(msg, ok) { tip.textContent = msg; tip.style.color = ok ? 'var(--ok)' : 'var(--warn)'; tip.hidden = false; }
+      var btn = $('backupExportBtn');
+      btn.disabled = true; btn.textContent = '正在打包…';
+      try {
+        var resp = await fetch(API + '/api/v1/admin/backup/export', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}' });
+        if (resp.status === 401) { logout('登录已失效，请重新输入密码'); return; }
+        if (!resp.ok) throw new Error('导出失败 (' + resp.status + ')');
+        var blob = await resp.blob();
+        var cd = resp.headers.get('Content-Disposition') || '';
+        var m = /filename="?([^";]+)"?/.exec(cd);
+        var fname = m ? m[1] : ('backup-' + new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19) + '.zip');
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+        show('已下载备份 ' + fname + '（' + fmtBytes(blob.size) + '）', true);
+        loadBackupList();
+      } catch (e) {
+        show(e.message || '导出失败', false);
+      } finally {
+        btn.disabled = false; btn.textContent = '导出完整备份 (.zip)';
+      }
+    }
+    async function importBackup() {
+      var tip = $('backupTip');
+      function show(msg, ok) { tip.textContent = msg; tip.style.color = ok ? 'var(--ok)' : 'var(--warn)'; tip.hidden = false; }
+      var file = $('backupFile').files && $('backupFile').files[0];
+      if (!file) { show('请先选择备份 zip 文件', false); return; }
+      if (!confirm('导入会覆盖当前数据库（文章、留言、设置、设备等）以及照片/截图文件，确定继续？建议先导出现有备份。')) return;
+      var btn = $('backupImportBtn');
+      btn.disabled = true; btn.textContent = '导入中…';
+      try {
+        var buf = await file.arrayBuffer();
+        var resp = await fetch(API + '/api/v1/admin/backup/import', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/zip' }, body: buf });
+        var data = await resp.json().catch(function () { return {}; });
+        if (resp.status === 401) { logout('登录已失效，请重新输入密码'); return; }
+        if (!resp.ok) throw new Error((data && data.detail) || ('导入失败 (' + resp.status + ')'));
+        var tbls = data.tables ? Object.keys(data.tables).length : 0;
+        show('导入成功：恢复 ' + tbls + ' 张表、' + (data.files || 0) + ' 个文件；正在刷新数据…', true);
+        $('backupFile').value = '';
+        await refresh(true);
+        loadManage().catch(function () {});
+        loadPostsAdmin().catch(function () {});
+        loadPhotosAdmin().catch(function () {});
+        loadNotifications().catch(function () {});
+        loadDrafts().catch(function () {});
+        loadDashboard().catch(function () {});
+        loadBackupList().catch(function () {});
+      } catch (e) {
+        show(e.message || '导入失败', false);
+      } finally {
+        btn.disabled = false; btn.textContent = '导入并覆盖';
+      }
+    }
+
+    // ---------------- 主题预设 ----------------
+    const THEME_PRESETS = {
+      default: { accent: '#5b7fd6', accent_deep: '#3f5fa8', pink: '#e88ab5', blue: '#7fb2ec', bg: '#faf7fb', bg_dark: '#0d1019', bg_style: 'gradient', card_radius: 26 },
+      ocean: { accent: '#2f7fa8', accent_deep: '#1f5f82', pink: '#7fd0d8', blue: '#5bb8e8', bg: '#f4fafc', bg_dark: '#071820', bg_style: 'gradient', card_radius: 26 },
+      forest: { accent: '#2f8f6b', accent_deep: '#1f6b4e', pink: '#e8b78a', blue: '#8fd0b0', bg: '#f5faf6', bg_dark: '#091811', bg_style: 'gradient', card_radius: 26 },
+      sunset: { accent: '#d9744a', accent_deep: '#b05530', pink: '#f0a6a0', blue: '#f3c56b', bg: '#fdf7f2', bg_dark: '#1a120e', bg_style: 'gradient', card_radius: 26 },
+      lavender: { accent: '#8a6fd8', accent_deep: '#644bb0', pink: '#f0a6d0', blue: '#a9b8f5', bg: '#faf7ff', bg_dark: '#120d1e', bg_style: 'gradient', card_radius: 26 },
+      mono: { accent: '#4b5563', accent_deep: '#374151', pink: '#9ca3af', blue: '#6b7280', bg: '#f7f7f8', bg_dark: '#0f1115', bg_style: 'plain', card_radius: 26 }
+    };
+    function fillThemeForm(t) {
+      t = t || THEME_PRESETS.default;
+      var preset = THEME_PRESETS[t.preset] ? t.preset : (t.preset === 'custom' ? 'custom' : 'default');
+      $('themePreset').value = preset;
+      $('themeAccent').value = t.accent || '#5b7fd6';
+      $('themeAccentDeep').value = t.accent_deep || '#3f5fa8';
+      $('themePink').value = t.pink || '#e88ab5';
+      $('themeBlue').value = t.blue || '#7fb2ec';
+      $('themeBg').value = t.bg || '#faf7fb';
+      $('themeBgDark').value = t.bg_dark || '#0d1019';
+      $('themeRadius').value = t.card_radius != null ? t.card_radius : 26;
+      $('themeBgStyle').value = t.bg_style || 'gradient';
+    }
+    function readThemeForm() {
+      return {
+        preset: $('themePreset').value || 'custom',
+        accent: $('themeAccent').value,
+        accent_deep: $('themeAccentDeep').value,
+        pink: $('themePink').value,
+        blue: $('themeBlue').value,
+        bg: $('themeBg').value,
+        bg_dark: $('themeBgDark').value,
+        card_radius: parseInt($('themeRadius').value, 10) || 26,
+        bg_style: $('themeBgStyle').value || 'gradient'
+      };
+    }
+    function bindThemeControls() {
+      var presetSel = $('themePreset');
+      if (!presetSel) return;
+      presetSel.addEventListener('change', function () {
+        var p = THEME_PRESETS[presetSel.value];
+        if (p) {
+          var radius = parseInt($('themeRadius').value, 10) || 26;
+          fillThemeForm(Object.assign({ preset: presetSel.value }, p, { card_radius: radius }));
+        }
+      });
+      ['themeAccent','themeAccentDeep','themePink','themeBlue','themeBg','themeBgDark','themeRadius','themeBgStyle'].forEach(function (id) {
+        var el = $(id);
+        if (el) el.addEventListener('input', function () { presetSel.value = 'custom'; });
+        if (el) el.addEventListener('change', function () { presetSel.value = 'custom'; });
+      });
+    }
+
     function showTab(name) {
       currentTab = name;
-      ['devices', 'history', 'battery', 'notifications', 'messages', 'cards', 'rail', 'posts', 'drafts', 'photos', 'site'].forEach(function (n) {
+      ['devices', 'history', 'battery', 'data', 'notifications', 'messages', 'cards', 'rail', 'posts', 'drafts', 'photos', 'site'].forEach(function (n) {
         const panel = $('panel-' + n);
         if (panel) panel.hidden = n !== name;
       });
@@ -1618,6 +2172,9 @@
         }, 30);
       } else if (name === 'battery') {
         loadBattery(true);
+      } else if (name === 'data') {
+        loadDashboard();
+        loadBackupList();
       } else if (name === 'notifications') {
         loadNotifications().catch(() => {});
       } else if (name === 'messages') {
@@ -1693,6 +2250,12 @@
       $('siteName').value = d.name || '';
       $('siteTagline').value = d.tagline || '';
       $('siteTaglineEn').value = d.tagline_en || '';
+      ['fr','es','ru','ar'].forEach(function (l) {
+        var map = { fr: 'Fr', es: 'Es', ru: 'Ru', ar: 'Ar' };
+        $('siteTagline' + map[l]).value = d['tagline_' + l] || '';
+        $('siteFooter' + map[l]).value = d['footer_' + l] || '';
+        $('siteDesc' + map[l]).value = d['description_' + l] || '';
+      });
       $('siteFooter').value = d.footer || '';
       $('siteFooterEn').value = d.footer_en || '';
       $('siteDesc').value = d.description || '';
@@ -1701,8 +2264,10 @@
       $('siteGiscusRepo').value = d.giscus_repo || '';
       $('siteGiscusRepoId').value = d.giscus_repo_id || '';
       $('siteGiscusCategory').value = d.giscus_category || 'General';
+      $('siteTurnstileKey').value = d.turnstile_site_key || '';
+      fillThemeForm(d.theme || {});
       $('siteApiBase').value = API;
-      if (notice) notice.textContent = '配置前台站点信息、评论和统计；修改后刷新网站生效';
+      if (notice) notice.textContent = '配置前台站点信息、评论、人机检测和主题；修改后刷新网站生效';
       $('siteTip').hidden = true;
     }
 
@@ -1713,14 +2278,28 @@
         name: $('siteName').value.trim() || 'My Site',
         tagline: $('siteTagline').value.trim(),
         tagline_en: $('siteTaglineEn').value.trim(),
+        tagline_fr: $('siteTaglineFr').value.trim(),
+        tagline_es: $('siteTaglineEs').value.trim(),
+        tagline_ru: $('siteTaglineRu').value.trim(),
+        tagline_ar: $('siteTaglineAr').value.trim(),
         footer: $('siteFooter').value.trim(),
         footer_en: $('siteFooterEn').value.trim(),
+        footer_fr: $('siteFooterFr').value.trim(),
+        footer_es: $('siteFooterEs').value.trim(),
+        footer_ru: $('siteFooterRu').value.trim(),
+        footer_ar: $('siteFooterAr').value.trim(),
         description: $('siteDesc').value.trim(),
         description_en: $('siteDescEn').value.trim(),
+        description_fr: $('siteDescFr').value.trim(),
+        description_es: $('siteDescEs').value.trim(),
+        description_ru: $('siteDescRu').value.trim(),
+        description_ar: $('siteDescAr').value.trim(),
         cf_beacon_token: $('siteBeacon').value.trim(),
         giscus_repo: $('siteGiscusRepo').value.trim(),
         giscus_repo_id: $('siteGiscusRepoId').value.trim(),
-        giscus_category: $('siteGiscusCategory').value.trim() || 'General'
+        giscus_category: $('siteGiscusCategory').value.trim() || 'General',
+        turnstile_site_key: $('siteTurnstileKey').value.trim(),
+        theme: readThemeForm()
       };
       const btn = $('siteSaveBtn'); btn.disabled = true;
       const res = await adminFetch('/api/v1/admin/site-config', { method: 'PUT', body: payload });
@@ -1986,6 +2565,48 @@
     $('postsRefresh').addEventListener('click', function () { loadPostsAdmin(); });
     $('photosRefresh').addEventListener('click', function () { loadPhotosAdmin(); });
     $('photoUploadBtn').addEventListener('click', uploadPhoto);
+    $('dashRefresh').addEventListener('click', function () { loadDashboard(); loadBackupList(); });
+    $('backupListRefresh').addEventListener('click', function () { loadBackupList(); });
+    $('backupExportBtn').addEventListener('click', exportBackup);
+    $('backupImportBtn').addEventListener('click', importBackup);
+    bindThemeControls();
+    var mdToolbar = $('postMdToolbar');
+    if (mdToolbar) mdToolbar.addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-md]');
+      if (btn) { applyMdEdit(btn.getAttribute('data-md')); return; }
+      if (e.target.closest('#postPreviewBtn')) { togglePostPreview(); return; }
+      if (e.target.closest('#postRestoreBtn')) { clearPostAutosaveLocal(); }
+    });
+    ['postTitle','postSlug','postSummary','postContent'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('input', function () {
+        if (id === 'postContent') updatePostMetaBar();
+        if (postAutosaveTimer) clearTimeout(postAutosaveTimer);
+        postAutosaveTimer = setTimeout(savePostAutosaveLocal, 900);
+      });
+    });
+    $('postPublished').addEventListener('change', function () { if (postAutosaveTimer) clearTimeout(postAutosaveTimer); postAutosaveTimer = setTimeout(savePostAutosaveLocal, 300); });
+    $('postContent').addEventListener('keydown', function (e) {
+      var ta = this;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        var k = (e.key || '').toLowerCase();
+        if (k === 'b') { e.preventDefault(); applyMdEdit('bold'); return; }
+        if (k === 'i') { e.preventDefault(); applyMdEdit('italic'); return; }
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        var st = ta.selectionStart || 0, en = ta.selectionEnd || 0;
+        ta.value = ta.value.slice(0, st) + '  ' + ta.value.slice(en);
+        ta.selectionStart = ta.selectionEnd = st + 2;
+        ta.dispatchEvent(new Event('input'));
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && (e.key || '').toLowerCase() === 's') {
+        if (!$('postEditor').hidden && !$('appView').hidden) { e.preventDefault(); savePost(); }
+      }
+    });
     $('loginBtn').onclick = login;
     $('setupBtn').onclick = setupInstall;
     $('tokenInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });

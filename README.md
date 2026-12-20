@@ -12,15 +12,20 @@ MCdianhei 的个人站点：记录一些服务器、网络和日常折腾，也�
 **前台**
 
 - 卡片式首页：介绍、此刻、文章、关于、公开问答、留言、匿名提问、照片墙，内容由后端动态返回
+- 手机/窄屏：卡片像一叠照片一样可左右跟手滑动切换（回弹/切换动画、支持循环与键盘方向键）；侧边只有一个图标按钮，点击展开侧边抽屉导航（不再挤占底部导航）
+- 深链接与路由：每张卡片、文章、照片都有独立路径（`/now`、`/about`、`/posts`、`/posts/{slug}`、`/photos`、`/photos/{id}`、`/guestbook` 等），支持浏览器前进后退、刷新停留在当前页面、文章/照片「复制链接」；`/fr/` 等语言前缀可组合（如 `/en/posts/slug`）
+- SEO：动态更新标题/描述/canonical/OG/Twitter 卡片、JSON-LD 结构化数据、6 语言 hreflang、动态 `/sitemap.xml` 与 `robots.txt`
+- 多语言：支持联合国 6 种官方工作语言（中文、English、Français、Español、Русский、العربية，阿拉伯语 RTL），右上角语言菜单切换并保留当前路由；界面词典 + 内容由 Workers AI 翻译缓存
+- 性能：Leaflet 地图按需加载，首屏不再加载地图脚本；静态资源 Service Worker 缓存、PWA manifest/图标、动态 preconnect、图片懒加载与淡入；照片/缩略图长缓存
 - 桌面端（≥1040px）三栏布局：左侧导航、中间卡片、右侧信息栏；文章和照片查看会占用右侧栏
 - 手机端：浮动底部导航；栏目较多时只显示主要入口 + 「更多」面板（三列网格列出全部栏目），不再横向挤压；文章和照片进入全屏页面
 - 深色模式：右上角太阳/月亮切换，默认跟随系统，手动选择后记住偏好；地图瓦片、giscus 评论和图表同步换色
-- 中英双语：`/en/` 英文站，右上角切换；文章提供 `Show the translation` / `Show the original` 切换和翻译来源标注
+- 多语言：`/en/`、`/fr/`、`/es/`、`/ru/`、`/ar/` 英文/法文/西文/俄文/阿文站，右上角语言菜单切换；文章提供译文/原文切换和翻译来源标注
 - 文章：简单 Markdown 子集，支持 giscus（GitHub Discussions）评论
-- 留言板：普通留言需站主审核后展示，同时支持 giscus 评论
+- 留言板：普通留言需站主审核后展示，同时支持 giscus 评论；留言与匿名提问内置免费人机检测（默认零配置工作量证明 PoW，可选配置 Cloudflare Turnstile）
 - 照片墙：多相册、缩略图懒加载、点击才加载原图，每张照片支持 giscus 评论
 - 匿名提问与公开问答
-- 「此刻」卡片展示城市级位置、约 20km 模糊范围、海拔、手机电量、正在听 / 正在做、设备状态区（手机 / 电脑在线、电量、版本、网络、存储与屏幕时间）和香橙派运行状态；精确应用与窗口只在控制台展示，公开页只显示应用类别
+- 「此刻」卡片展示城市级位置、约 20km 模糊范围、海拔、手机电量、正在听 / 正在做、设备状态区（手机 / 电脑在线、电量、版本、网络、存储与屏幕时间）和香橙派运行状态；精确应用与窗口只在控制台展示，公开页只显示应用类别；「介绍」卡片修复并美化访问趋势图（近 7 天访问/浏览、平滑曲线、悬停数值）
 - 「关于」卡片点赞：动画、累计总数、每个 IP 每天最多 20 次
 - 访问统计：Cloudflare Web Analytics，并在「介绍」卡片展示近 7 天访问折线图
 - 文章、卡片、信息栏、照片说明通过 Cloudflare Workers AI 自动翻译并缓存
@@ -28,11 +33,15 @@ MCdianhei 的个人站点：记录一些服务器、网络和日常折腾，也�
 **控制台**
 
 - 路径：`/monitor/`，支持密码登录；首次部署会自动进入安装向导
-- 分区：设备、历史轨迹、电量、通知中心、留言审核、卡片、信息栏、文章、草稿箱、照片墙、站点设置
+- 分区：设备、历史轨迹、电量、数据看板、通知中心、留言审核、卡片、信息栏、文章、草稿箱、照片墙、站点设置
+- 数据看板：近 7/14 天访问趋势、点赞趋势、内容统计、设备在线状态、存储占用、最近动态
+- 备份与恢复：控制台一键导出完整 zip 备份（数据库全部表 + 照片/截图，服务器保留最近 10 份并支持再次下载），导入 zip 覆盖恢复；建议定期备份
+- 文章编辑器：Markdown 工具栏（标题/粗体/斜体/列表/引用/代码/链接/图片/分隔线）、实时预览、字数统计、本地自动暂存与恢复、Ctrl/Cmd+B/I/S 快捷键
+- 主题自定义：预设（粉蓝白默认/海洋/森林/落日/薰衣草/极简灰）+ 自定义强调色、粉色、蓝色、浅色/深色背景、背景风格与卡片圆角；保存后前台即时生效
 - 一键配对：控制台生成一次性配对二维码（10 分钟有效），手机 App 扫码自动获得 API 地址与设备令牌；设备列表支持重命名、重置令牌、吊销、解绑，并展示平台/客户端版本/共享或暂停状态
 - 通知中心：统一汇总新留言、新提问、点赞（按天聚合、节流推送）、评论（可选）与设备事件，支持已读、删除与未读角标；手机 App 通过 WebSocket + 轮询接收，不依赖 FCM
 - 草稿箱：手机分享的文本、快速记录与未发布文章统一管理，标注来源（手机 / 控制台），支持编辑、发布、删除；不做短动态卡片
-- 站点设置：站点名称、顶部小字、页脚、描述、API 地址、giscus 仓库/分类、Cloudflare Analytics site tag
+- 站点设置：站点名称、各语言顶部小字/页脚/描述（中/英/法/西/俄/阿）、API 地址、giscus 仓库/分类、Cloudflare Analytics site tag、Turnstile site key、主题自定义
 - 内容管理：首页卡片、信息栏、文章、照片与相册、留言审核、问答
 - 设备监控：实时状态、位置、当前应用、正在听/手动状态、屏幕/空闲、存储/今日屏幕时间/信号/步数、截图、历史轨迹、电量折线、通知、地点提醒（Geofence）与到达/离开事件
 - 远程操作：截图请求（需手机通知栏确认）、定位请求（需手机通知栏确认，拒绝会回传并计入通知中心）；暂停共享时自动拒绝；暂停共享/开启画面/截屏会话内截图
@@ -55,11 +64,14 @@ MCdianhei 的个人站点：记录一些服务器、网络和日常折腾，也�
 ```text
 .
 ├── index.html              首页入口
-├── en/index.html           英文站入口（与 index.html 内容相同，供无法重写的静态托管使用）
+├── en / fr / es / ru / ar/index.html   各语言站入口（内容与 index.html 相同，供静态托管/无重写服务器使用）
+├── 404.html                静态托管 SPA 回退（与 index.html 相同）
+├── manifest.webmanifest / sw.js / assets/icon-*.png   PWA 与离线外壳
 ├── assets/
 │   ├── config.js           站点运行时配置（API 地址，部署到新站点时先改这里）
-│   ├── style.css           首页样式
-│   ├── logo.svg / favicon.svg
+│   ├── style.css           首页样式（含主题变量、侧边菜单、卡片堆叠动画）
+│   ├── i18n.js             法/西/俄/阿界面词典
+│   ├── logo.svg / favicon.svg / icon-192.png / icon-512.png
 │   ├── vendor/             Leaflet、qrcodejs 本地文件
 │   └── cert/               证书（已脱敏）、收款码、Telegram 二维码
 ├── monitor/
@@ -111,11 +123,11 @@ window.SITE_CONFIG = {
 
 把仓库里的前端文件放到静态服务器根目录即可（不要放 `backend/.env`）：
 
-- `index.html`
-- `en/index.html`
-- `assets/`
+- `index.html`、`404.html`
+- `en/index.html`、`fr/index.html`、`es/index.html`、`ru/index.html`、`ar/index.html`
+- `assets/`（含 `i18n.js`、`icon-*.png`、`vendor/`）
 - `monitor/`
-- `robots.txt`
+- `robots.txt`、`manifest.webmanifest`、`sw.js`、`sitemap.xml`
 
 ### 4. 首次安装控制台
 
@@ -158,7 +170,9 @@ server {
 }
 ```
 
-- `/en/` 在现代 nginx 中会直接读 `en/index.html`；如果愿意，也可以在 nginx 里把 `/en/` 重写到 `/index.html`
+- 深链接需要 SPA 回退：`location / { try_files $uri $uri/ /index.html; }`（本仓库 `deploy/nginx-default.conf` 已包含）；`/en/` 等语言目录可直接读各自的 `index.html`
+- `/sitemap.xml` 由后端动态生成，nginx 示例已配置反代 `http://127.0.0.1:8000/sitemap.xml`；如使用纯静态托管，可部署仓库中的 `sitemap.xml` 快照或定期更新
+- 建议开启 gzip（示例配置已包含）
 - 公开后端时建议用 HTTPS；可用 Cloudflare 代理、Cloudflare Tunnel（需要公网入口时不用开放 80/443）或普通 TLS 证书
 - 如果后端和前端在同一台服务器，可用 nginx `location /api/` 反代到 `127.0.0.1:8000`，前端 `API_BASE` 留空即可
 
@@ -210,6 +224,10 @@ sudo systemctl enable --now cxm-backend
 | `MONITOR_CF_AI_TOKEN` 或 `MONITOR_CF_API_KEY` + `MONITOR_CF_AUTH_EMAIL` | Workers AI 翻译 |
 | `MONITOR_CF_AI_MODEL` | 翻译模型 |
 | `MONITOR_RETENTION_DAYS` / `MONITOR_SCREENSHOT_RETENTION_DAYS` | 数据清理天数 |
+| `MONITOR_SITE_URL` | 站点对外地址（用于 sitemap/分享链接，默认 `https://cxm.qzz.io`） |
+| `MONITOR_CAPTCHA_REQUIRED` | 是否启用人机检测（默认 `1`；设为 `0` 可关闭） |
+| `MONITOR_CAPTCHA_POW_DIFFICULTY` | 内置 PoW 难度（默认 `3`，即哈希需以 3 个 0 开头） |
+| `MONITOR_TURNSTILE_SECRET_KEY` | 可选：Cloudflare Turnstile secret；与控制台「Turnstile site key」同时填写后启用 Turnstile 替代内置 PoW |
 | `MONITOR_GISCUS_WEBHOOK_SECRET` | 可选：GitHub 仓库 Webhook secret，开启评论通知（Webhook 指向 `/api/v1/giscus/webhook`） |
 | `MONITOR_GITHUB_TOKEN` | 可选：GitHub Token，后端每 5 分钟轮询 Discussions 评论并写入通知中心（首次运行只记录基线，不刷历史） |
 | `MONITOR_PAIRING_TTL` | 可选：配对码有效期（秒，默认 600） |
@@ -230,9 +248,10 @@ sudo systemctl enable --now cxm-backend
 ## 隐私与说明
 
 - 首页「此刻」只展示城市级位置和约 20km 范围，不公开精确坐标
-- 普通留言提交后为待审核状态，站主审核后才公开
+- 普通留言提交后为待审核状态，站主审核后才公开；留言/提问接口需通过人机检测
+- 留言和匿名提问默认使用免费的内置工作量证明（PoW）+ 蜜罐字段人机检测；可选用 Cloudflare Turnstile（免费）
 - 点赞按 IP 哈希记录每日次数，不保存明文 IP
-- 公开页「此刻」只显示应用类别、城市级位置与正在播放/手动状态；精确包名、窗口、位置与健康细节只在控制台展示
+- 备份 zip 包含数据库内容（含设备令牌/站点设置）与照片/截图，请妥善保管下载的备份文件，不要上传到公开仓库- 公开页「此刻」只显示应用类别、城市级位置与正在播放/手动状态；精确包名、窗口、位置与健康细节只在控制台展示
 - 手机端所有采集均可在 App 内显式暂停或关闭（仅位置/共享时段），暂停状态持久化并在通知/控制台/网站显示
 - 控制台、设备令牌、API Key、管理员令牌等均在服务器 `.env` 中，不在本仓库
 - 证书图片已遮挡头像、姓名、身份证号、准考证号、二维码和校验码；原始证书文件不应上传

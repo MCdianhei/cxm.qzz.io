@@ -21,6 +21,10 @@ import ssl
 import threading
 import urllib.request
 import time
+import zipfile
+import io
+import shutil
+from xml.sax.saxutils import escape as xml_escape
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -35,7 +39,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -62,6 +66,16 @@ GITHUB_TOKEN = os.environ.get("MONITOR_GITHUB_TOKEN", "")
 GISCUS_WEBHOOK_SECRET = os.environ.get("MONITOR_GISCUS_WEBHOOK_SECRET", "")
 GISCUS_POLL_INTERVAL = int(os.environ.get("MONITOR_GISCUS_POLL_INTERVAL", "300"))
 PAIRING_TTL_SEC = int(os.environ.get("MONITOR_PAIRING_TTL", "600"))
+TURNSTILE_SECRET_KEY = os.environ.get("MONITOR_TURNSTILE_SECRET_KEY", "")
+CAPTCHA_REQUIRED = os.environ.get("MONITOR_CAPTCHA_REQUIRED", "1").strip().lower() not in ("0", "false", "no", "off")
+CAPTCHA_POW_DIFFICULTY = int(os.environ.get("MONITOR_CAPTCHA_POW_DIFFICULTY", "3"))
+SITE_URL = os.environ.get("MONITOR_SITE_URL", "https://cxm.qzz.io").rstrip("/")
+SITE_LANGS = ("zh", "en", "fr", "es", "ru", "ar")
+LANG_NAMES = {
+    "en": "English", "fr": "French", "es": "Spanish",
+    "ru": "Russian", "ar": "Arabic",
+}
+BACKUP_DIR = DATA_DIR / "backups"
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "moving_interval_sec": 30,
@@ -297,6 +311,10 @@ def _init_schema(conn: sqlite3.Connection) -> None:
             lon REAL,
             ts REAL NOT NULL,
             created_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS used_challenges (
+            token TEXT PRIMARY KEY,
+            used_at REAL NOT NULL
         );
         CREATE TABLE IF NOT EXISTS remote_requests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -677,7 +695,7 @@ def cleanup_old_data() -> dict[str, int]:
         counts["screenshot_requests"] = conn.execute(
             "DELETE FROM screenshot_requests WHERE created_at < ?", (shot_cutoff,)
         ).rowcount
-        for table in ("locations", "usage_events", "heartbeats", "notifications", "app_notifications", "geofence_events", "remote_requests"):
+        for table in ("locations", "usage_events", "heartbeats", "notifications", "app_notifications", "geofence_events", "remote_requests", "used_challenges"):
             counts[table] = conn.execute(
                 f"DELETE FROM {table} WHERE created_at < ?", (data_cutoff,)
             ).rowcount
@@ -979,11 +997,17 @@ class MessageIn(BaseModel):
     name: str = Field(default="", max_length=30)
     content: str = Field(min_length=1, max_length=500)
     website: str = Field(default="", max_length=100)
+    captcha_token: str = Field(default="", max_length=2000)
+    captcha_nonce: str = Field(default="", max_length=200)
+    turnstile_token: str = Field(default="", max_length=4000)
 
 
 class QuestionIn(BaseModel):
     content: str = Field(min_length=1, max_length=500)
     website: str = Field(default="", max_length=100)
+    captcha_token: str = Field(default="", max_length=2000)
+    captcha_nonce: str = Field(default="", max_length=200)
+    turnstile_token: str = Field(default="", max_length=4000)
 
 
 class MessageReplyIn(BaseModel):
@@ -1044,14 +1068,28 @@ class SiteConfigIn(BaseModel):
     name: str = Field(default="My Site", max_length=60)
     tagline: str = Field(default="个人站点", max_length=80)
     tagline_en: str = Field(default="Personal site", max_length=80)
+    tagline_fr: str = Field(default="", max_length=80)
+    tagline_es: str = Field(default="", max_length=80)
+    tagline_ru: str = Field(default="", max_length=80)
+    tagline_ar: str = Field(default="", max_length=80)
     description: str = Field(default="", max_length=300)
     description_en: str = Field(default="", max_length=300)
+    description_fr: str = Field(default="", max_length=300)
+    description_es: str = Field(default="", max_length=300)
+    description_ru: str = Field(default="", max_length=300)
+    description_ar: str = Field(default="", max_length=300)
     footer: str = Field(default="", max_length=150)
     footer_en: str = Field(default="", max_length=150)
+    footer_fr: str = Field(default="", max_length=150)
+    footer_es: str = Field(default="", max_length=150)
+    footer_ru: str = Field(default="", max_length=150)
+    footer_ar: str = Field(default="", max_length=150)
     cf_beacon_token: str = Field(default="", max_length=80)
     giscus_repo: str = Field(default="", max_length=120)
     giscus_repo_id: str = Field(default="", max_length=80)
     giscus_category: str = Field(default="General", max_length=80)
+    turnstile_site_key: str = Field(default="", max_length=100)
+    theme: dict[str, Any] = Field(default_factory=dict)
 
 
 class SetupIn(BaseModel):
@@ -1158,7 +1196,7 @@ def device_heartbeat(payload: HeartbeatIn, device: sqlite3.Row = Depends(get_dev
             payload.app_version,
             payload.last_error,
             now(),
-            None if payload.paused is None else int(payload.paused),
+            1 if payload.paused else 0,
             payload.idle_seconds,
             payload.media_title,
             payload.media_artist,
@@ -1875,8 +1913,17 @@ def public_qa(limit: int = Query(default=20, ge=1, le=50)) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def _norm_lang(lang: str) -> str:
+    code = str(lang or "").lower().strip().split("-")[0][:2]
+    return code if code in SITE_LANGS else "zh"
+
+
 def _is_en(lang: str) -> bool:
-    return str(lang or "").lower().startswith("en")
+    return _norm_lang(lang) == "en"
+
+
+def _is_translatable(lang: str) -> bool:
+    return _norm_lang(lang) != "zh"
 
 
 def _cf_ai_headers() -> dict[str, str] | None:
@@ -1887,21 +1934,26 @@ def _cf_ai_headers() -> dict[str, str] | None:
     return None
 
 
-def _ai_translate_call(text: str) -> str | None:
+def _ai_translate_call(text: str, lang: str = "en") -> str | None:
     headers = _cf_ai_headers()
     if not headers or not text.strip():
         return None
+    lang_code = _norm_lang(lang)
+    if lang_code == "zh":
+        return text
+    target_name = LANG_NAMES.get(lang_code, "English")
     model = CF_AI_MODEL
     if "m2m100" in model:
-        payload = {"text": text, "source_lang": "chinese", "target_lang": "english"}
+        m2m_map = {"en": "english", "fr": "french", "es": "spanish", "ru": "russian", "ar": "arabic"}
+        payload = {"text": text, "source_lang": "chinese", "target_lang": m2m_map.get(lang_code, "english")}
     else:
         payload = {
             "messages": [
                 {
                     "role": "system",
                     "content": (
-                        "You are a precise Chinese-to-English translator for a personal website. "
-                        "Translate the user's Chinese text into natural, fluent English. If the text contains no "
+                        f"You are a precise Chinese-to-{target_name} translator for a personal website. "
+                        f"Translate the user's Chinese text into natural, fluent {target_name}. If the text contains no "
                         "Chinese characters (for example a name, handle, URL, label like GitHub or a short English "
                         "phrase), return it exactly unchanged. Preserve Markdown formatting, headings, lists, links, "
                         "inline code, placeholders and HTML tags exactly. Do not add explanations. Output only the "
@@ -1951,7 +2003,7 @@ def _ai_translate_call(text: str) -> str | None:
         return None
 
 
-def _ai_translate_plain(text: str, limit: int = 1500) -> str:
+def _ai_translate_plain(text: str, limit: int = 1500, lang: str = "en") -> str:
     blocks = [b for b in re.split(r"\n\n+", text) if b.strip()]
     chunks: list[str] = []
     cur: list[str] = []
@@ -1977,12 +2029,12 @@ def _ai_translate_plain(text: str, limit: int = 1500) -> str:
         chunks.append("\n\n".join(cur))
     out_parts = []
     for chunk in chunks:
-        tr = _ai_translate_call(chunk)
+        tr = _ai_translate_call(chunk, lang)
         out_parts.append(tr if tr else chunk)
     return "\n\n".join(out_parts)
 
 
-def _ai_translate_full(text: str) -> str | None:
+def _ai_translate_full(text: str, lang: str = "en") -> str | None:
     if not _cf_ai_headers() or not text.strip():
         return None
     # Protect fenced code blocks from the translator.
@@ -1994,37 +2046,38 @@ def _ai_translate_full(text: str) -> str | None:
         if part.startswith("```"):
             out.append(part)
         else:
-            out.append(_ai_translate_plain(part))
+            out.append(_ai_translate_plain(part, lang=lang))
     result = "".join(out)
     return result if result.strip() else None
 
 
 def _tr(entity_type: str, entity_id: int, field: str, text: str, lang: str) -> str:
-    if not _is_en(lang) or not isinstance(text, str) or not text.strip():
+    lang_code = _norm_lang(lang)
+    if lang_code == "zh" or not isinstance(text, str) or not text.strip():
         return text
     if not re.search(r"[\u4e00-\u9fff]", text):
         return text
     h = hashlib.sha256(text.encode("utf-8")).hexdigest()
     row = q1(
-        "SELECT source_hash, translated FROM translations WHERE entity_type=? AND entity_id=? AND field=? AND lang='en'",
-        (entity_type, entity_id, field),
+        "SELECT source_hash, translated FROM translations WHERE entity_type=? AND entity_id=? AND field=? AND lang=?",
+        (entity_type, entity_id, field, lang_code),
     )
     if row is not None and row["source_hash"] == h and row["translated"]:
         return row["translated"]
-    translated = _ai_translate_full(text)
+    translated = _ai_translate_full(text, lang_code)
     if translated:
         execute(
             "INSERT INTO translations(entity_type, entity_id, field, lang, source_hash, translated, provider, updated_at) "
-            "VALUES(?,?,?,'en',?,?,?,?) ON CONFLICT(entity_type, entity_id, field, lang) DO UPDATE SET "
+            "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(entity_type, entity_id, field, lang) DO UPDATE SET "
             "source_hash=excluded.source_hash, translated=excluded.translated, provider=excluded.provider, updated_at=excluded.updated_at",
-            (entity_type, entity_id, field, h, translated, "cf-" + CF_AI_MODEL, now()),
+            (entity_type, entity_id, field, lang_code, h, translated, "cf-" + CF_AI_MODEL, now()),
         )
         return translated
     return text
 
 
 def _translate_card_dict(card: dict[str, Any], lang: str) -> dict[str, Any]:
-    if not _is_en(lang):
+    if not _is_translatable(lang):
         return card
     cid = int(card.get("id") or 0)
     out = dict(card)
@@ -2064,7 +2117,7 @@ def _translate_card_dict(card: dict[str, Any], lang: str) -> dict[str, Any]:
 
 
 def _translate_post_dict(post: dict[str, Any], lang: str, with_content: bool = True) -> dict[str, Any]:
-    if not _is_en(lang):
+    if not _is_translatable(lang):
         return post
     pid = int(post.get("id") or 0)
     out = dict(post)
@@ -2107,6 +2160,7 @@ def public_message_create(payload: MessageIn, request: Request) -> dict[str, Any
         raise HTTPException(400, "留言内容不能为空")
     if payload.website.strip():
         return {"ok": True, "id": 0, "created_at": now()}
+    _verify_captcha(payload.captcha_token, payload.captcha_nonce, payload.turnstile_token, request)
     _check_rate("message", request)
     ts = now()
     mid = execute(
@@ -2128,6 +2182,7 @@ def public_question_create(payload: QuestionIn, request: Request) -> dict[str, A
         raise HTTPException(400, "问题不能为空")
     if payload.website.strip():
         return {"ok": True, "id": 0, "created_at": now()}
+    _verify_captcha(payload.captcha_token, payload.captcha_nonce, payload.turnstile_token, request)
     _check_rate("question", request)
     ts = now()
     qid = execute("INSERT INTO questions(content, created_at) VALUES(?,?)", (content, ts))
@@ -2362,7 +2417,7 @@ def public_post(slug: str, lang: str = Query(default="zh")) -> dict[str, Any]:
         raise HTTPException(404, "post not found")
     orig = _post_dict(row)
     out = _translate_post_dict(orig, lang, True)
-    if _is_en(lang):
+    if _is_translatable(lang):
         changed = any(out.get(k) != orig.get(k) for k in ("title", "summary", "content"))
         if changed:
             out["translated"] = True
@@ -2544,7 +2599,7 @@ def public_photos(limit: int = Query(default=100, ge=1, le=300), lang: str = Que
     out = []
     for r in rows:
         p = dict(r)
-        if _is_en(lang):
+        if _is_translatable(lang):
             pid = int(p["id"])
             if p.get("title"):
                 p["title"] = _tr("photo", pid, "title", p["title"], lang)
@@ -2564,7 +2619,7 @@ def public_photo_thumb(photo_id: int) -> FileResponse:
     root = DATA_DIR.resolve()
     if not str(path).startswith(str(root)) or not path.is_file():
         raise HTTPException(404, "file missing")
-    return FileResponse(path, media_type=_photo_media_type(path.name))
+    return FileResponse(path, media_type=_photo_media_type(path.name), headers={"Cache-Control": "public, max-age=604800"})
 
 
 @app.get("/api/v1/public/photos/{photo_id}/file")
@@ -2576,7 +2631,7 @@ def public_photo_file(photo_id: int) -> FileResponse:
     root = DATA_DIR.resolve()
     if not str(path).startswith(str(root)) or not path.is_file():
         raise HTTPException(404, "file missing")
-    return FileResponse(path, media_type=_photo_media_type(path.name))
+    return FileResponse(path, media_type=_photo_media_type(path.name), headers={"Cache-Control": "public, max-age=604800"})
 
 
 @app.get("/api/v1/admin/photos", dependencies=[Depends(require_admin)])
@@ -2671,18 +2726,68 @@ def admin_photo_delete(photo_id: int) -> dict[str, Any]:
 
 
 # ---- site config ----
+DEFAULT_THEME: dict[str, Any] = {
+    "preset": "default",
+    "accent": "#5b7fd6",
+    "accent_deep": "#3f5fa8",
+    "pink": "#e88ab5",
+    "blue": "#7fb2ec",
+    "bg": "#faf7fb",
+    "bg_dark": "#0d1019",
+    "card_radius": 26,
+    "bg_style": "gradient",
+}
+
+
+def _sanitize_theme(theme: Any) -> dict[str, Any]:
+    out = dict(DEFAULT_THEME)
+    if isinstance(theme, dict):
+        color_re = re.compile(r"^#[0-9a-fA-F]{6}$")
+        for k in ("accent", "accent_deep", "pink", "blue", "bg", "bg_dark"):
+            v = theme.get(k)
+            if isinstance(v, str):
+                v = v.strip()
+                if color_re.match(v):
+                    out[k] = v.lower()
+        preset = str(theme.get("preset") or "").strip()[:30]
+        if preset:
+            out["preset"] = preset
+        try:
+            out["card_radius"] = max(8, min(40, int(theme.get("card_radius", out["card_radius"]))))
+        except Exception:
+            pass
+        style = str(theme.get("bg_style") or "").strip()
+        if style in ("gradient", "plain", "mesh"):
+            out["bg_style"] = style
+    return out
+
+
 DEFAULT_SITE_CONFIG: dict[str, Any] = {
     "name": "My Site",
     "tagline": "个人站点",
     "tagline_en": "Personal site",
+    "tagline_fr": "",
+    "tagline_es": "",
+    "tagline_ru": "",
+    "tagline_ar": "",
     "description": "",
     "description_en": "",
+    "description_fr": "",
+    "description_es": "",
+    "description_ru": "",
+    "description_ar": "",
     "footer": "",
     "footer_en": "",
+    "footer_fr": "",
+    "footer_es": "",
+    "footer_ru": "",
+    "footer_ar": "",
     "cf_beacon_token": "",
     "giscus_repo": "",
     "giscus_repo_id": "",
     "giscus_category": "General",
+    "turnstile_site_key": "",
+    "theme": dict(DEFAULT_THEME),
 }
 
 
@@ -2694,6 +2799,7 @@ def _get_site_config() -> dict[str, Any]:
             if isinstance(data, dict):
                 out = dict(DEFAULT_SITE_CONFIG)
                 out.update(data)
+                out["theme"] = _sanitize_theme(out.get("theme"))
                 return out
         except Exception:
             pass
@@ -2718,6 +2824,7 @@ def admin_site_config_put(payload: SiteConfigIn) -> dict[str, Any]:
             data[key] = data[key].strip()
     if not data.get("giscus_category"):
         data["giscus_category"] = "General"
+    data["theme"] = _sanitize_theme(data.get("theme"))
     with _db_lock:
         conn = db()
         conn.execute(
@@ -2729,6 +2836,92 @@ def admin_site_config_put(payload: SiteConfigIn) -> dict[str, Any]:
         _giscus_cache["data"] = None
         _giscus_cache["ts"] = 0
     return {"ok": True, "config": data}
+
+
+# ---- human verification (free: Cloudflare Turnstile optional, built-in PoW fallback) ----
+
+
+def _captcha_mode() -> tuple[str, str]:
+    cfg = _get_site_config()
+    site_key = (cfg.get("turnstile_site_key") or "").strip()
+    if site_key and TURNSTILE_SECRET_KEY:
+        return "turnstile", site_key
+    return "pow", ""
+
+
+def _captcha_hmac(raw: str) -> str:
+    key = hashlib.sha256(("home-monitor-captcha|" + (ADMIN_TOKEN or "local")).encode()).hexdigest()
+    return hmac.new(key.encode(), raw.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+@app.get("/api/v1/public/captcha/config")
+def public_captcha_config() -> dict[str, Any]:
+    mode, site_key = _captcha_mode()
+    if not CAPTCHA_REQUIRED:
+        return {"provider": "none", "required": False}
+    if mode == "turnstile":
+        return {"provider": "turnstile", "site_key": site_key, "required": True}
+    ts = int(now())
+    rand = secrets.token_urlsafe(12)
+    raw = f"{ts}.{rand}"
+    challenge = f"{raw}.{_captcha_hmac(raw)}"
+    return {"provider": "pow", "difficulty": CAPTCHA_POW_DIFFICULTY, "challenge": challenge, "expires_in": 600, "required": True}
+
+
+def _verify_captcha(token: str, nonce: str, turnstile_token: str, request: Request) -> None:
+    if not CAPTCHA_REQUIRED:
+        return
+    mode, _site_key = _captcha_mode()
+    if mode == "turnstile":
+        if not turnstile_token.strip():
+            raise HTTPException(400, "请完成人机验证")
+        try:
+            data = urlencode({
+                "secret": TURNSTILE_SECRET_KEY,
+                "response": turnstile_token.strip(),
+                "remoteip": _client_ip(request),
+            }).encode()
+            req = urllib.request.Request(
+                "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                data=data,
+                headers={"User-Agent": "home-monitor/1.0"},
+            )
+            with urllib.request.urlopen(req, timeout=10, context=_public_ssl) as resp:
+                res = json.loads(resp.read().decode("utf-8", errors="replace"))
+            if not res.get("success"):
+                raise HTTPException(400, "人机验证失败，请重试")
+            return
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(400, "人机验证服务暂时不可用，请稍后再试")
+    token = ticket = (token or "").strip()
+    nonce = (nonce or "").strip()
+    if not ticket or not nonce or len(nonce) > 64:
+        raise HTTPException(400, "请完成人机验证")
+    parts = ticket.split(".")
+    if len(parts) != 3:
+        raise HTTPException(400, "人机验证无效，请刷新页面重试")
+    try:
+        ts = int(parts[0])
+        if abs(now() - ts) > 900:
+            raise HTTPException(400, "人机验证已过期，请刷新页面重试")
+        if not hmac.compare_digest(parts[2], _captcha_hmac(parts[0] + "." + parts[1])):
+            raise HTTPException(400, "人机验证无效，请刷新页面重试")
+        digest = hashlib.sha256(f"{ticket}:{nonce}".encode()).hexdigest()
+        if not digest.startswith("0" * max(1, CAPTCHA_POW_DIFFICULTY)):
+            raise HTTPException(400, "人机验证未通过，请重试")
+        with _db_lock:
+            conn = db()
+            try:
+                conn.execute("INSERT INTO used_challenges(token, used_at) VALUES(?,?)", (ticket, now()))
+                conn.commit()
+            except sqlite3.IntegrityError:
+                raise HTTPException(400, "人机验证已使用，请刷新页面重试")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(400, "人机验证失败，请刷新页面重试")
 
 
 # ---- giscus comments config ----
@@ -2825,7 +3018,7 @@ def _get_rail() -> dict[str, Any]:
 @app.get("/api/v1/public/rail")
 def public_rail(lang: str = Query(default="zh")) -> dict[str, Any]:
     rail = _get_rail()
-    if not _is_en(lang):
+    if not _is_translatable(lang):
         return rail
     out = dict(rail)
     for key in ("subtitle", "bio", "posts_title"):
@@ -3463,45 +3656,347 @@ def admin_remote_requests(device_id: int, limit: int = Query(default=20, ge=1, l
     return {"requests": [dict(r) for r in rows]}
 
 
-@app.post("/api/v1/admin/translate-all", dependencies=[Depends(require_admin)])
-def admin_translate_all() -> dict[str, Any]:
-    translated = 0
-    for r in q("SELECT * FROM site_cards ORDER BY id"):
-        try:
-            card = _card_dict(r)
-            _translate_card_dict(card, "en")
-            translated += 1
-        except Exception:
-            pass
-    for r in q("SELECT * FROM posts ORDER BY id"):
-        try:
-            _translate_post_dict(_post_dict(r), "en", True)
-            translated += 1
-        except Exception:
-            pass
+# ---------------------------------------------------------------------------
+# Admin data dashboard + backup export/import + SEO sitemap
+# ---------------------------------------------------------------------------
+
+
+def _dir_size(path: Path) -> tuple[int, int]:
+    total = 0
+    count = 0
+    if path.exists():
+        for f in path.rglob("*"):
+            if f.is_file():
+                try:
+                    total += f.stat().st_size
+                    count += 1
+                except OSError:
+                    pass
+    return total, count
+
+
+@app.get("/api/v1/admin/dashboard", dependencies=[Depends(require_admin)])
+def admin_dashboard() -> dict[str, Any]:
+    out: dict[str, Any] = {"updated_at": now()}
+    # visits (14 days chart, 7-day summary)
     try:
-        rail = _get_rail()
-        for key in ("subtitle", "bio", "posts_title"):
-            if isinstance(rail.get(key), str) and rail[key].strip():
-                _tr("rail", 0, key, rail[key], "en")
-        for i, l in enumerate(rail.get("links") or []):
-            if isinstance(l, dict):
-                for k in ("label", "value"):
-                    if isinstance(l.get(k), str) and l[k].strip():
-                        _tr("rail", 0, f"links.{i}.{k}", l[k], "en")
+        v = public_visits(days=14)
     except Exception:
+        v = {"ready": False, "points": [], "total_visits": 0, "total_pageviews": 0}
+    points = v.get("points") or []
+    out["visits"] = {
+        "ready": bool(v.get("ready")),
+        "points": points,
+        "total_14d": int(v.get("total_visits") or 0),
+        "pageviews_14d": int(v.get("total_pageviews") or 0),
+        "today": int(points[-1]["visits"]) if points else 0,
+        "last7": sum(int(p.get("visits") or 0) for p in points[-7:]),
+        "last7_pageviews": sum(int(p.get("pageviews") or 0) for p in points[-7:]),
+    }
+    # likes by day
+    day_rows = q("SELECT day, COUNT(*) AS c FROM likes GROUP BY day ORDER BY day DESC LIMIT 14")
+    likes_map = {str(r["day"]): int(r["c"]) for r in day_rows}
+    day_keys = []
+    now_ts = now()
+    for i in range(13, -1, -1):
+        day_keys.append(time.strftime("%Y-%m-%d", time.localtime(now_ts - i * 86400)))
+    out["likes"] = {
+        "total": int((q1("SELECT COUNT(*) AS c FROM likes") or {"c": 0})["c"]),
+        "today": likes_map.get(time.strftime("%Y-%m-%d", time.localtime(now_ts)), 0),
+        "by_day": [{"day": d, "count": likes_map.get(d, 0)} for d in day_keys],
+    }
+    msg_total = int(q1("SELECT COUNT(*) AS c FROM messages")["c"])
+    msg_pending = int(q1("SELECT COUNT(*) AS c FROM messages WHERE approved=0")["c"])
+    q_total = int(q1("SELECT COUNT(*) AS c FROM questions")["c"])
+    q_public = int(q1("SELECT COUNT(*) AS c FROM questions WHERE is_public=1 AND answer IS NOT NULL AND trim(answer)!=''")["c"])
+    out["content"] = {
+        "messages_total": msg_total,
+        "messages_pending": msg_pending,
+        "messages_approved": msg_total - msg_pending,
+        "questions_total": q_total,
+        "questions_public": q_public,
+        "posts_total": int(q1("SELECT COUNT(*) AS c FROM posts")["c"]),
+        "posts_published": int(q1("SELECT COUNT(*) AS c FROM posts WHERE published=1")["c"]),
+        "posts_drafts": int(q1("SELECT COUNT(*) AS c FROM posts WHERE published=0")["c"]),
+        "photos_total": int(q1("SELECT COUNT(*) AS c FROM photos")["c"]),
+        "albums": int(q1("SELECT COUNT(DISTINCT album) AS c FROM photos WHERE album != ''")["c"]),
+        "notifications_unread": _unread_notifications(),
+        "geofence_events": int(q1("SELECT COUNT(*) AS c FROM geofence_events")["c"]),
+    }
+    out["devices"] = {
+        "total": int(q1("SELECT COUNT(*) AS c FROM devices WHERE revoked=0")["c"]),
+        "online": sum(1 for r in q("SELECT id FROM devices WHERE revoked=0") if int(r["id"]) in _ws_connections),
+        "list": [device_to_dict(r) for r in q("SELECT * FROM devices WHERE revoked=0 ORDER BY id")],
+    }
+    storage: dict[str, Any] = {"db_bytes": 0, "photos_bytes": 0, "photos_files": 0,
+                               "screenshots_bytes": 0, "screenshots_files": 0,
+                               "backups_bytes": 0, "backups_files": 0}
+    try:
+        if Path(DB_PATH).is_file():
+            storage["db_bytes"] = Path(DB_PATH).stat().st_size
+    except OSError:
         pass
-    for r in q("SELECT id, title, description FROM photos ORDER BY id"):
+    pb, pc = _dir_size(DATA_DIR / "photos")
+    sb, sc = _dir_size(DATA_DIR / "screenshots")
+    bb, bc = _dir_size(BACKUP_DIR)
+    storage.update({"photos_bytes": pb, "photos_files": pc, "screenshots_bytes": sb,
+                    "screenshots_files": sc, "backups_bytes": bb, "backups_files": bc})
+    out["storage"] = storage
+    out["comments"] = _comments_source()
+    # recent activity feed
+    activity: list[dict[str, Any]] = []
+    for r in q("SELECT id, name, content, created_at, approved FROM messages ORDER BY id DESC LIMIT 5"):
+        activity.append({"type": "message", "title": f"留言 · {r['name'] or '匿名'}", "body": r["content"][:80],
+                         "created_at": r["created_at"], "meta": "已展示" if r["approved"] else "待审核"})
+    for r in q("SELECT id, content, created_at, answer FROM questions ORDER BY id DESC LIMIT 5"):
+        activity.append({"type": "question", "title": "匿名提问", "body": r["content"][:80],
+                         "created_at": r["created_at"], "meta": "已回答" if r["answer"] else "未回答"})
+    for r in q("SELECT id, title, body, created_at, type FROM app_notifications ORDER BY id DESC LIMIT 5"):
+        activity.append({"type": r["type"], "title": r["title"], "body": (r["body"] or "")[:80],
+                         "created_at": r["created_at"], "meta": "通知"})
+    activity.sort(key=lambda x: float(x.get("created_at") or 0), reverse=True)
+    out["activity"] = activity[:12]
+    return out
+
+
+def _backup_tables(conn: sqlite3.Connection) -> list[str]:
+    rows = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+    ).fetchall()
+    return [str(r[0]) for r in rows if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", str(r[0]))]
+
+
+@app.post("/api/v1/admin/backup/export", dependencies=[Depends(require_admin)])
+def admin_backup_export() -> FileResponse:
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    ts = now()
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(ts))
+    filename = f"backup-{stamp}.zip"
+    path = BACKUP_DIR / filename
+    with _db_lock:
+        conn = db()
+        tables = _backup_tables(conn)
+        snapshot: dict[str, list[dict[str, Any]]] = {}
+        for t in tables:
+            rows = conn.execute(f'SELECT * FROM "{t}"').fetchall()
+            snapshot[t] = [dict(r) for r in rows]
+    zi = zipfile.ZipInfo("manifest.json")
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        zf.writestr("manifest.json", json.dumps({
+            "format": "cxm-home-monitor-backup",
+            "version": 1,
+            "created_at": ts,
+            "created_at_iso": iso(ts),
+            "site_url": SITE_URL,
+            "tables": {t: len(snapshot[t]) for t in snapshot},
+        }, ensure_ascii=False, indent=2))
+        zf.writestr("database.json", json.dumps(snapshot, ensure_ascii=False))
+        for sub in ("photos", "screenshots"):
+            base = DATA_DIR / sub
+            if base.exists():
+                for f in base.rglob("*"):
+                    if f.is_file():
+                        rel = f.relative_to(DATA_DIR).as_posix()
+                        try:
+                            zf.write(f, "files/" + rel)
+                        except OSError:
+                            pass
+    # keep the newest 10 backups
+    try:
+        backups = sorted(BACKUP_DIR.glob("backup-*.zip"), key=lambda x: x.stat().st_mtime, reverse=True)
+        for old in backups[10:]:
+            old.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return FileResponse(path, media_type="application/zip", filename=filename)
+
+
+@app.get("/api/v1/admin/backup/list", dependencies=[Depends(require_admin)])
+def admin_backup_list() -> dict[str, Any]:
+    items: list[dict[str, Any]] = []
+    if BACKUP_DIR.exists():
+        for f in sorted(BACKUP_DIR.glob("backup-*.zip"), key=lambda x: x.stat().st_mtime, reverse=True)[:20]:
+            try:
+                st = f.stat()
+                items.append({"name": f.name, "size": st.st_size, "created_at": st.st_mtime})
+            except OSError:
+                pass
+    return {"backups": items}
+
+
+@app.get("/api/v1/admin/backup/download/{name}", dependencies=[Depends(require_admin)])
+def admin_backup_download(name: str) -> FileResponse:
+    if not re.match(r"^backup-[0-9A-Za-z_-]+\.zip$", name):
+        raise HTTPException(400, "invalid backup name")
+    root = BACKUP_DIR.resolve()
+    path = (BACKUP_DIR / name).resolve()
+    if not str(path).startswith(str(root) + os.sep) or not path.is_file():
+        raise HTTPException(404, "backup not found")
+    return FileResponse(path, media_type="application/zip", filename=name)
+
+
+@app.post("/api/v1/admin/backup/import", dependencies=[Depends(require_admin)])
+async def admin_backup_import(request: Request) -> dict[str, Any]:
+    body = await request.body()
+    if not body:
+        raise HTTPException(400, "备份文件为空")
+    if len(body) > 400 * 1024 * 1024:
+        raise HTTPException(413, "备份文件太大")
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(body))
+    except Exception:
+        raise HTTPException(400, "不是有效的 zip 备份文件")
+    with zf:
         try:
-            pid = int(r["id"])
-            if r["title"]:
-                _tr("photo", pid, "title", r["title"], "en")
-            if r["description"]:
-                _tr("photo", pid, "description", r["description"], "en")
-            translated += 1
+            snapshot = json.loads(zf.read("database.json").decode("utf-8"))
+        except Exception:
+            raise HTTPException(400, "备份中缺少有效的 database.json")
+        if not isinstance(snapshot, dict):
+            raise HTTPException(400, "备份数据格式错误")
+        restored: dict[str, int] = {}
+        with _db_lock:
+            conn = db()
+            existing = set(_backup_tables(conn))
+            conn.execute("PRAGMA foreign_keys=OFF")
+            try:
+                for table, rows in snapshot.items():
+                    if table not in existing or not isinstance(rows, list):
+                        continue
+                    cols = [r[1] for r in conn.execute(f'PRAGMA table_info("{table}")').fetchall()]
+                    conn.execute(f'DELETE FROM "{table}"')
+                    count = 0
+                    for row in rows:
+                        if not isinstance(row, dict):
+                            continue
+                        keys = [k for k in row.keys() if k in cols]
+                        if not keys:
+                            continue
+                        marks = ",".join("?" for _ in keys)
+                        col_sql = ",".join(f'"{k}"' for k in keys)
+                        conn.execute(f'INSERT INTO "{table}" ({col_sql}) VALUES ({marks})', tuple(row[k] for k in keys))
+                        count += 1
+                    restored[table] = count
+                conn.commit()
+            except Exception as e:
+                conn.rollback()
+                raise HTTPException(400, f"导入失败：{e}")
+            finally:
+                conn.execute("PRAGMA foreign_keys=ON")
+        files = 0
+        root = DATA_DIR.resolve()
+        for name in zf.namelist():
+            if not name.startswith("files/"):
+                continue
+            rel = name[len("files/"):]
+            if not (rel.startswith("photos/") or rel.startswith("screenshots/")):
+                continue
+            if ".." in rel.split("/") or rel.startswith("/"):
+                continue
+            target = (DATA_DIR / rel).resolve()
+            if not str(target).startswith(str(root) + os.sep):
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(name) as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+            files += 1
+    with _giscus_lock:
+        _giscus_cache["data"] = None
+        _giscus_cache["ts"] = 0
+    with _visits_lock:
+        _visits_cache["data"] = None
+        _visits_cache["ts"] = 0
+    return {"ok": True, "tables": restored, "files": files}
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml() -> Response:
+    langs = ["zh", "en", "fr", "es", "ru", "ar"]
+    static_routes = [
+        ("", 1.0, "daily"), ("now", 0.8, "hourly"), ("posts", 0.9, "daily"),
+        ("photos", 0.8, "weekly"), ("about", 0.6, "monthly"), ("guestbook", 0.6, "weekly"),
+        ("qa", 0.6, "weekly"), ("ask", 0.5, "monthly"),
+    ]
+    paths: list[tuple[str, str, list[str]]] = []
+    for route, prio, freq in static_routes:
+        rels = []
+        for lang in langs:
+            prefix = "" if lang == "zh" else f"/{lang}"
+            rels.append(f"{prefix}/{route}".replace("//", "/"))
+        paths.append((rels[0], prio, rels))
+    for r in q("SELECT slug, updated_at, published_at FROM posts WHERE published=1 ORDER BY id DESC"):
+        rels = []
+        for lang in langs:
+            prefix = "" if lang == "zh" else f"/{lang}"
+            rels.append(f"{prefix}/posts/{quote(str(r['slug']))}".replace("//", "/"))
+        paths.append((rels[0], 0.7, rels))
+    for r in q("SELECT id FROM photos ORDER BY id DESC LIMIT 500"):
+        rels = []
+        for lang in langs:
+            prefix = "" if lang == "zh" else f"/{lang}"
+            rels.append(f"{prefix}/photos/{int(r['id'])}".replace("//", "/"))
+        paths.append((rels[0], 0.5, rels))
+    parts = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
+    for _first, prio, rels in paths:
+        for i, rel in enumerate(rels):
+            loc = SITE_URL + (rel if rel != "/" else "/")
+            alts = "".join(
+                f'<xhtml:link rel="alternate" hreflang="{langs[j]}" href="{xml_escape(SITE_URL + (r if r != "/" else "/"))}"/>'
+                for j, r in enumerate(rels)
+            )
+            parts.append(
+                f"<url><loc>{xml_escape(loc)}</loc><lastmod>{time.strftime('%Y-%m-%d', time.localtime())}</lastmod>"
+                f"<changefreq>{'daily' if prio >= 0.9 else 'weekly' if prio >= 0.6 else 'monthly'}</changefreq>"
+                f"<priority>{prio:.1f}</priority>{alts}</url>"
+            )
+    parts.append("</urlset>")
+    return Response(content="\n".join(parts), media_type="application/xml; charset=utf-8")
+
+
+@app.post("/api/v1/admin/translate-all", dependencies=[Depends(require_admin)])
+def admin_translate_all(langs: str = Query(default="all")) -> dict[str, Any]:
+    if langs.strip().lower() in ("", "all", "*"):
+        lang_list = [l for l in SITE_LANGS if l != "zh"]
+    else:
+        lang_list = [l for l in (_norm_lang(x) for x in langs.split(",")) if l != "zh"]
+        lang_list = list(dict.fromkeys(lang_list))
+    translated = 0
+    for lang in lang_list:
+        for r in q("SELECT * FROM site_cards ORDER BY id"):
+            try:
+                _translate_card_dict(_card_dict(r), lang)
+                translated += 1
+            except Exception:
+                pass
+        for r in q("SELECT * FROM posts ORDER BY id"):
+            try:
+                _translate_post_dict(_post_dict(r), lang, True)
+                translated += 1
+            except Exception:
+                pass
+        try:
+            rail = _get_rail()
+            for key in ("subtitle", "bio", "posts_title"):
+                if isinstance(rail.get(key), str) and rail[key].strip():
+                    _tr("rail", 0, key, rail[key], lang)
+            for i, l in enumerate(rail.get("links") or []):
+                if isinstance(l, dict):
+                    for k in ("label", "value"):
+                        if isinstance(l.get(k), str) and l[k].strip():
+                            _tr("rail", 0, f"links.{i}.{k}", l[k], lang)
         except Exception:
             pass
-    return {"ok": True, "items": translated, "token_configured": bool(_cf_ai_headers()), "model": CF_AI_MODEL}
+        for r in q("SELECT id, title, description FROM photos ORDER BY id"):
+            try:
+                pid = int(r["id"])
+                if r["title"]:
+                    _tr("photo", pid, "title", r["title"], lang)
+                if r["description"]:
+                    _tr("photo", pid, "description", r["description"], lang)
+                translated += 1
+            except Exception:
+                pass
+    return {"ok": True, "items": translated, "langs": lang_list, "token_configured": bool(_cf_ai_headers()), "model": CF_AI_MODEL}
 
 
 def _hash_console_password(password: str) -> str:
