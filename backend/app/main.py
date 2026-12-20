@@ -3425,7 +3425,7 @@ def admin_geofence_events(device_id: int, limit: int = Query(default=50, ge=1, l
 # ---------------------------------------------------------------------------
 
 
-@app.post("/api/v1/admin/devices/{device_id}/location-request", dependencies=[Depends(require_admin)])
+@app.post("/api/v1/admin/devices/{device_id}/location-request", dependencies=[Depends(require_viewer)])
 async def admin_request_location(device_id: int) -> dict[str, Any]:
     row = q1("SELECT * FROM devices WHERE id=?", (device_id,))
     if row is None:
@@ -3444,7 +3444,7 @@ async def admin_request_location(device_id: int) -> dict[str, Any]:
     return {"ok": True, "request_id": rid, "status": "sent"}
 
 
-@app.get("/api/v1/admin/remote-requests/{request_id}", dependencies=[Depends(require_admin)])
+@app.get("/api/v1/admin/remote-requests/{request_id}", dependencies=[Depends(require_viewer)])
 def admin_remote_request_status(request_id: int) -> dict[str, Any]:
     row = q1("SELECT * FROM remote_requests WHERE id=?", (request_id,))
     if row is None:
@@ -3457,7 +3457,7 @@ def admin_remote_request_status(request_id: int) -> dict[str, Any]:
     return out
 
 
-@app.get("/api/v1/admin/devices/{device_id}/remote-requests", dependencies=[Depends(require_admin)])
+@app.get("/api/v1/admin/devices/{device_id}/remote-requests", dependencies=[Depends(require_viewer)])
 def admin_remote_requests(device_id: int, limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
     rows = q("SELECT * FROM remote_requests WHERE device_id=? ORDER BY id DESC LIMIT ?", (device_id, limit))
     return {"requests": [dict(r) for r in rows]}
