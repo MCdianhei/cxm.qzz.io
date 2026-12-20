@@ -21,11 +21,10 @@
   <link rel="alternate" hreflang="en" href="https://cxm.qzz.io/en/">
   <link rel="stylesheet" href="/assets/vendor/leaflet.css">
   <link rel="stylesheet" href="/assets/style.css?v=20261220">
-  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"08d5ab1339c940bd853982470f6863eb"}'></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/"><img class="brand-logo" src="/assets/logo.svg" alt="" aria-hidden="true">MCdianhei</a>
+    <a class="brand" href="/"><img class="brand-logo" src="/assets/logo.svg" alt="" aria-hidden="true"><span id="brandName">MCdianhei</span></a>
     <div class="top-right">
       <span class="top-note" id="topNote">个人站点</span>
       <button type="button" class="theme-toggle" id="themeToggle" aria-label="切换深色模式" title="切换深色模式">
@@ -51,7 +50,7 @@
   <nav class="bottom-nav" id="bottomNav" aria-label="页面导航"></nav>
 
   <footer class="site-foot">
-    <span class="foot-brand"><img class="foot-logo" src="/assets/logo.svg" alt="" aria-hidden="true">&copy; 2026 MCdianhei</span>
+    <span class="foot-brand"><img class="foot-logo" src="/assets/logo.svg" alt="" aria-hidden="true"><span id="footText">&copy; 2026 MCdianhei</span></span>
   </footer>
 
   <div class="modal" id="modal" hidden>
@@ -90,10 +89,11 @@
     </div>
   </div>
 
+  <script src="/assets/config.js"></script>
   <script src="/assets/vendor/leaflet.js"></script>
   <script>
   (function () {
-    var API_BASE = 'https://api.cxm.qzz.io';
+    var API_BASE = ((window.SITE_CONFIG && window.SITE_CONFIG.API_BASE) || '').replace(/\/+$/, '');
     var LANG = /^\/en(\/|$)/.test((location.pathname || '/').toLowerCase()) ? 'en' : 'zh';
     function T(zh, en) { return LANG === 'en' ? en : zh; }
     var API_SITE = API_BASE + '/api/v1/public/site?lang=' + LANG;
@@ -1239,6 +1239,36 @@
       }
     });
 
+    var SITE_META = {};
+    function applySiteConfig(cfg) {
+      SITE_META = cfg || {};
+      var name = SITE_META.name || 'MCdianhei';
+      document.title = name;
+      var bn = $('brandName'); if (bn) bn.textContent = name;
+      var top = $('topNote');
+      if (top) top.textContent = LANG === 'en' ? (SITE_META.tagline_en || SITE_META.tagline || 'Personal site') : (SITE_META.tagline || '个人站点');
+      var ft = $('footText');
+      if (ft) ft.textContent = LANG === 'en' ? (SITE_META.footer_en || SITE_META.footer || ('© 2026 ' + name)) : (SITE_META.footer || ('© 2026 ' + name));
+      var md = document.querySelector('meta[name="description"]');
+      var desc = LANG === 'en' ? (SITE_META.description_en || SITE_META.description) : SITE_META.description;
+      if (md && desc) md.setAttribute('content', desc);
+      if (SITE_META.cf_beacon_token && !document.getElementById('cfBeacon')) {
+        var b = document.createElement('script');
+        b.id = 'cfBeacon';
+        b.defer = true;
+        b.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+        b.setAttribute('data-cf-beacon', JSON.stringify({ token: SITE_META.cf_beacon_token }));
+        document.head.appendChild(b);
+      }
+    }
+    function loadSiteConfig() {
+      if (!API_BASE) return;
+      fetch(API_BASE + '/api/v1/public/site-config', { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
+        .then(applySiteConfig)
+        .catch(function () {});
+    }
+
     function applyStaticI18n() {
       document.documentElement.lang = LANG === 'en' ? 'en' : 'zh-CN';
       if (LANG === 'en') {
@@ -1276,6 +1306,7 @@
       });
     }
 
+    loadSiteConfig();
     fetch(API_SITE, { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (d) { renderAll(Array.isArray(d.cards) ? d.cards : []); })

@@ -44,10 +44,11 @@ DATA_DIR = Path(os.environ.get("MONITOR_DATA_DIR", str(Path(DB_PATH).resolve().p
 ADMIN_TOKEN = os.environ.get("MONITOR_ADMIN_TOKEN", "")
 VIEWER_TOKEN = os.environ.get("MONITOR_VIEWER_TOKEN", "")
 CONSOLE_PASSWORD_HASH = os.environ.get("MONITOR_CONSOLE_PASSWORD_HASH", "")
+ENV_FILE = os.environ.get("MONITOR_ENV_FILE", str(Path(__file__).resolve().parent.parent / ".env"))
 SCREENSHOT_DIR = DATA_DIR / "screenshots"
 RETENTION_DAYS = int(os.environ.get("MONITOR_RETENTION_DAYS", "90"))
-GISCUS_REPO = os.environ.get("MONITOR_GISCUS_REPO", "MCdianhei/cxm.qzz.io")
-GISCUS_REPO_ID = os.environ.get("MONITOR_GISCUS_REPO_ID", "R_kgDOWZvHqw")
+GISCUS_REPO = os.environ.get("MONITOR_GISCUS_REPO", "")
+GISCUS_REPO_ID = os.environ.get("MONITOR_GISCUS_REPO_ID", "")
 GISCUS_CATEGORY = os.environ.get("MONITOR_GISCUS_CATEGORY", "General")
 CF_API_TOKEN = os.environ.get("MONITOR_CF_API_TOKEN", "")
 CF_ACCOUNT_ID = os.environ.get("MONITOR_CF_ACCOUNT_ID", "08b060f8ec5289e26485b1c7323b9b07")
@@ -724,6 +725,26 @@ class RailIn(BaseModel):
     bio: str = Field(default="", max_length=500)
     posts_title: str = Field(default="最近文章", max_length=40)
     links: list[RailLink] = Field(default_factory=list)
+
+
+class SiteConfigIn(BaseModel):
+    name: str = Field(default="My Site", max_length=60)
+    tagline: str = Field(default="个人站点", max_length=80)
+    tagline_en: str = Field(default="Personal site", max_length=80)
+    description: str = Field(default="", max_length=300)
+    description_en: str = Field(default="", max_length=300)
+    footer: str = Field(default="", max_length=150)
+    footer_en: str = Field(default="", max_length=150)
+    cf_beacon_token: str = Field(default="", max_length=80)
+    giscus_repo: str = Field(default="", max_length=120)
+    giscus_repo_id: str = Field(default="", max_length=80)
+    giscus_category: str = Field(default="General", max_length=80)
+
+
+class SetupIn(BaseModel):
+    password: str = Field(min_length=6, max_length=128)
+    site_name: str = Field(default="My Site", max_length=60)
+    site_description: str = Field(default="", max_length=300)
 
 
 class PhotoMetaIn(BaseModel):
@@ -1891,43 +1912,124 @@ def admin_photo_delete(photo_id: int) -> dict[str, Any]:
     return {"ok": True, "deleted": cur.rowcount}
 
 
+# ---- site config ----
+DEFAULT_SITE_CONFIG: dict[str, Any] = {
+    "name": "My Site",
+    "tagline": "个人站点",
+    "tagline_en": "Personal site",
+    "description": "",
+    "description_en": "",
+    "footer": "",
+    "footer_en": "",
+    "cf_beacon_token": "",
+    "giscus_repo": "",
+    "giscus_repo_id": "",
+    "giscus_category": "General",
+}
+
+
+def _get_site_config() -> dict[str, Any]:
+    row = q1("SELECT value FROM site_settings WHERE key='site_config'")
+    if row is not None:
+        try:
+            data = json.loads(row["value"])
+            if isinstance(data, dict):
+                out = dict(DEFAULT_SITE_CONFIG)
+                out.update(data)
+                return out
+        except Exception:
+            pass
+    return dict(DEFAULT_SITE_CONFIG)
+
+
+@app.get("/api/v1/public/site-config")
+def public_site_config() -> dict[str, Any]:
+    return _get_site_config()
+
+
+@app.get("/api/v1/admin/site-config", dependencies=[Depends(require_admin)])
+def admin_site_config_get() -> dict[str, Any]:
+    return _get_site_config()
+
+
+@app.put("/api/v1/admin/site-config", dependencies=[Depends(require_admin)])
+def admin_site_config_put(payload: SiteConfigIn) -> dict[str, Any]:
+    data = payload.model_dump()
+    for key in data:
+        if isinstance(data[key], str):
+            data[key] = data[key].strip()
+    if not data.get("giscus_category"):
+        data["giscus_category"] = "General"
+    with _db_lock:
+        conn = db()
+        conn.execute(
+            "INSERT INTO site_settings(key, value) VALUES('site_config', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (json.dumps(data, ensure_ascii=False),),
+        )
+        conn.commit()
+    with _giscus_lock:
+        _giscus_cache["data"] = None
+        _giscus_cache["ts"] = 0
+    return {"ok": True, "config": data}
+
+
 # ---- giscus comments config ----
 @app.get("/api/v1/public/comments-config")
 def public_comments_config() -> dict[str, Any]:
+    site_cfg = _get_site_config()
+    repo = (site_cfg.get("giscus_repo") or GISCUS_REPO).strip()
+    repo_id = (site_cfg.get("giscus_repo_id") or "").strip()
+    category_name = (site_cfg.get("giscus_category") or GISCUS_CATEGORY or "General").strip()
+    if repo and not repo_id:
+        if repo == GISCUS_REPO and GISCUS_REPO_ID:
+            repo_id = GISCUS_REPO_ID
+        else:
+            try:
+                gh = urllib.request.Request(
+                    "https://api.github.com/repos/" + repo,
+                    headers={"User-Agent": "home-monitor/1.0", "Accept": "application/vnd.github+json"},
+                )
+                with urllib.request.urlopen(gh, timeout=8, context=_public_ssl) as r:
+                    repo_id = str(json.loads(r.read().decode("utf-8", errors="replace")).get("node_id") or "")
+            except Exception:
+                repo_id = ""
+    cache_key = f"{repo}|{repo_id}|{category_name}"
     with _giscus_lock:
         cached = _giscus_cache.get("data")
-        if cached is not None and now() - float(_giscus_cache.get("ts", 0)) < 3600:
+        if cached is not None and _giscus_cache.get("key") == cache_key and now() - float(_giscus_cache.get("ts", 0)) < 3600:
             return cached
     result: dict[str, Any] = {
         "provider": "giscus",
-        "repo": GISCUS_REPO,
-        "repo_id": GISCUS_REPO_ID,
+        "repo": repo,
+        "repo_id": repo_id,
         "category": None,
         "category_id": None,
         "ready": False,
     }
     try:
-        url = "https://giscus.app/api/discussions/categories?repo=" + quote(GISCUS_REPO, safe="")
-        req = urllib.request.Request(url, headers={"User-Agent": "home-monitor/1.0"})
-        with urllib.request.urlopen(req, timeout=8, context=_public_ssl) as resp:
-            data = json.loads(resp.read().decode("utf-8", errors="replace"))
-        cats = data if isinstance(data, list) else (data.get("categories") if isinstance(data, dict) else None)
-        if isinstance(cats, list) and cats:
-            cat = next((c for c in cats if str(c.get("name", "")).lower() == GISCUS_CATEGORY.lower()), cats[0])
-            cid = cat.get("id")
-            if cid:
-                result.update(
-                    {
-                        "category": cat.get("name") or GISCUS_CATEGORY,
-                        "category_id": str(cid),
-                        "ready": True,
-                    }
-                )
+        if repo:
+            url = "https://giscus.app/api/discussions/categories?repo=" + quote(repo, safe="")
+            req = urllib.request.Request(url, headers={"User-Agent": "home-monitor/1.0"})
+            with urllib.request.urlopen(req, timeout=8, context=_public_ssl) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            cats = data if isinstance(data, list) else (data.get("categories") if isinstance(data, dict) else None)
+            if isinstance(cats, list) and cats:
+                cat = next((c for c in cats if str(c.get("name", "")).lower() == category_name.lower()), cats[0])
+                cid = cat.get("id")
+                if cid and repo_id:
+                    result.update(
+                        {
+                            "category": cat.get("name") or category_name,
+                            "category_id": str(cid),
+                            "ready": True,
+                        }
+                    )
     except Exception:
         pass
     if result.get("ready"):
         with _giscus_lock:
             _giscus_cache["ts"] = now()
+            _giscus_cache["key"] = cache_key
             _giscus_cache["data"] = result
     return result
 
@@ -2220,6 +2322,89 @@ def admin_translate_all() -> dict[str, Any]:
         except Exception:
             pass
     return {"ok": True, "items": translated, "token_configured": bool(_cf_ai_headers()), "model": CF_AI_MODEL}
+
+
+def _hash_console_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    iterations = 260000
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations).hex()
+    return f"pbkdf2_sha256${iterations}${salt.hex()}${digest}"
+
+
+def _setup_configured() -> bool:
+    return bool(ADMIN_TOKEN.strip() and CONSOLE_PASSWORD_HASH.strip())
+
+
+def _write_env_updates(updates: dict[str, str]) -> None:
+    path = Path(ENV_FILE)
+    lines = path.read_text().splitlines() if path.exists() else []
+    keys = set(updates.keys())
+    out = []
+    seen = set()
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in line:
+            key = line.split("=", 1)[0].strip()
+            if key in keys:
+                out.append(f"{key}={updates[key]}")
+                seen.add(key)
+                continue
+        out.append(line)
+    for key, value in updates.items():
+        if key not in seen:
+            out.append(f"{key}={value}")
+    path.write_text("\n".join(out) + "\n")
+    try:
+        os.chmod(path, 0o600)
+    except Exception:
+        pass
+
+
+@app.get("/api/v1/setup/status")
+def setup_status() -> dict[str, Any]:
+    return {"configured": _setup_configured()}
+
+
+@app.post("/api/v1/setup")
+def setup_install(payload: SetupIn) -> dict[str, Any]:
+    global ADMIN_TOKEN, VIEWER_TOKEN, CONSOLE_PASSWORD_HASH
+    if _setup_configured():
+        raise HTTPException(400, "站点已经初始化过了")
+    admin = secrets.token_urlsafe(24)
+    viewer = secrets.token_urlsafe(24)
+    pw_hash = _hash_console_password(payload.password)
+    try:
+        _write_env_updates(
+            {
+                "MONITOR_ADMIN_TOKEN": admin,
+                "MONITOR_VIEWER_TOKEN": viewer,
+                "MONITOR_CONSOLE_PASSWORD_HASH": pw_hash,
+            }
+        )
+    except Exception:
+        raise HTTPException(500, "无法写入 .env，请检查 backend 目录权限")
+    ADMIN_TOKEN = admin
+    VIEWER_TOKEN = viewer
+    CONSOLE_PASSWORD_HASH = pw_hash
+
+    site = _get_site_config()
+    site["name"] = payload.site_name.strip() or "My Site"
+    site["tagline"] = "个人站点"
+    site["tagline_en"] = "Personal site"
+    site["description"] = payload.site_description.strip()
+    with _db_lock:
+        conn = db()
+        conn.execute(
+            "INSERT INTO site_settings(key, value) VALUES('site_config', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (json.dumps(site, ensure_ascii=False),),
+        )
+        conn.commit()
+    return {
+        "ok": True,
+        "admin_token": admin,
+        "viewer_token": viewer,
+        "note": "已写入服务器 .env；admin_token 可用于 CLI/设备配置，viewer_token 可用于监看端。",
+    }
 
 
 @app.get("/health")

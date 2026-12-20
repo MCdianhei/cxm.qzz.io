@@ -18,6 +18,7 @@
     .console-title { display:flex; align-items:center; gap:8px; }
     .console-logo { width:26px; height:26px; border-radius:7px; display:block; }
     .token-box { background:var(--card); border-radius:16px; padding:22px; box-shadow:0 3px 10px rgba(0,0,0,.05); margin-top:40px; }
+    .api-label { display:block; font-size:12px; color:var(--muted); margin:8px 0 4px; text-align:left; }
     .token-box h2 { margin:0 0 6px; font-size:17px; }
     .token-box p { margin:0 0 14px; color:var(--muted); font-size:13px; }
     input, textarea, button { font:inherit; }
@@ -140,11 +141,29 @@
     </header>
 
     <div id="loginView" class="token-box" hidden>
-      <h2>请输入访问密码</h2>
-      <p>这是私密页面，请输入访问密码。</p>
-      <input id="tokenInput" type="password" autocomplete="current-password" placeholder="访问密码">
-      <div class="row"><button id="loginBtn">进入</button></div>
-      <div id="loginError" class="error" hidden></div>
+      <h2 id="loginTitle">登录控制台</h2>
+      <p id="loginSub">这是私密页面，请输入访问密码。</p>
+      <label class="api-label" for="apiBaseInput">API 地址</label>
+      <input id="apiBaseInput" type="text" autocomplete="url" placeholder="https://api.example.com">
+      <div id="loginFields">
+        <label class="api-label" for="tokenInput">访问密码</label>
+        <input id="tokenInput" type="password" autocomplete="current-password" placeholder="访问密码">
+        <div class="row"><button id="loginBtn">进入</button></div>
+        <div id="loginError" class="error" hidden></div>
+      </div>
+      <div id="setupFields" hidden>
+        <label class="api-label" for="setupSiteName">站点名称</label>
+        <input id="setupSiteName" type="text" maxlength="60" placeholder="My Site">
+        <label class="api-label" for="setupSiteDesc">站点描述（可选）</label>
+        <input id="setupSiteDesc" type="text" maxlength="300" placeholder="我的个人站点">
+        <label class="api-label" for="setupPassword">控制台密码（至少 6 位）</label>
+        <input id="setupPassword" type="password" autocomplete="new-password" placeholder="控制台密码">
+        <label class="api-label" for="setupPassword2">确认密码</label>
+        <input id="setupPassword2" type="password" autocomplete="new-password" placeholder="再输入一次">
+        <div class="row"><button id="setupBtn">开始安装</button></div>
+        <div id="setupError" class="error" hidden></div>
+      </div>
+      <div id="setupResult" class="msg" hidden></div>
     </div>
 
     <div id="appView" hidden>
@@ -157,6 +176,7 @@
         <button type="button" class="console-tab" data-tab="rail">信息栏</button>
         <button type="button" class="console-tab" data-tab="posts">文章</button>
         <button type="button" class="console-tab" data-tab="photos">照片墙</button>
+        <button type="button" class="console-tab" data-tab="site">站点设置</button>
       </nav>
       <div id="deviceBar">
         <div id="chips" class="chips"></div>
@@ -307,13 +327,41 @@
         <div id="photosAdminList" class="manage-list"></div>
       </div>
       </div>
+      <div class="tab-panel" id="panel-site" hidden>
+      <div class="card" id="siteCard">
+        <div class="history-head">
+          <h3>站点设置</h3>
+          <div class="range"><button class="range-btn" id="siteSaveBtn" type="button">保存站点设置</button></div>
+        </div>
+        <div class="history-meta" id="siteNotice">配置前台站点信息、评论和统计；修改后刷新网站生效</div>
+        <div class="card-editor" style="border-top:0;margin-top:4px;padding-top:0">
+          <label>API 地址（控制台连接用，对应 assets/config.js）<input id="siteApiBase" class="m-input" placeholder="https://api.example.com"></label>
+          <div class="row"><button type="button" class="range-btn" id="saveApiBtn">保存 API 并重新连接</button><button type="button" class="range-btn" id="downloadConfigBtn">下载 config.js</button></div>
+          <div class="form-grid">
+            <label>站点名称<input id="siteName" class="m-input" maxlength="60"></label>
+            <label>Cloudflare Web Analytics site tag<input id="siteBeacon" class="m-input" maxlength="80" placeholder="可选"></label>
+            <label>顶部小字（中文）<input id="siteTagline" class="m-input" maxlength="80"></label>
+            <label>顶部小字（English）<input id="siteTaglineEn" class="m-input" maxlength="80"></label>
+            <label>页脚（中文）<input id="siteFooter" class="m-input" maxlength="150"></label>
+            <label>页脚（English）<input id="siteFooterEn" class="m-input" maxlength="150"></label>
+            <label>giscus 仓库（owner/repo）<input id="siteGiscusRepo" class="m-input" maxlength="120"></label>
+            <label>giscus 分类<input id="siteGiscusCategory" class="m-input" maxlength="80" placeholder="General"></label>
+            <label>giscus repo id（可留空自动获取）<input id="siteGiscusRepoId" class="m-input" maxlength="80"></label>
+          </div>
+          <label>站点描述（中文）<textarea id="siteDesc" class="m-textarea" maxlength="300"></textarea></label>
+          <label>Site description (English)<textarea id="siteDescEn" class="m-textarea" maxlength="300"></textarea></label>
+          <div id="siteTip" class="msg" hidden></div>
+        </div>
+      </div>
+      </div>
     </div>
   </div>
 
+  <script src="/assets/config.js"></script>
   <script src="/assets/vendor/leaflet.js"></script>
   <script>
   (function () {
-    const API = 'https://api.cxm.qzz.io';
+    let API = ((localStorage.getItem('hm_api_base') || (window.SITE_CONFIG && window.SITE_CONFIG.API_BASE) || '')).replace(/\/+$/, '');
     const TOKEN_KEY = 'hm_console_session';
     let token = localStorage.getItem(TOKEN_KEY) || '';
     let devices = [];
@@ -449,12 +497,36 @@
       return data || {};
     }
 
+    function setLoginMode(setup) {
+      $('loginFields').hidden = setup;
+      $('setupFields').hidden = !setup;
+      $('loginTitle').textContent = setup ? '初始化站点' : '登录控制台';
+      $('loginSub').textContent = setup
+        ? '首次使用：设置站点名称和控制台密码，安装向导会生成 API 令牌并写入服务器 .env。'
+        : '这是私密页面，请输入访问密码。';
+      $('setupError').hidden = true;
+      if (!setup) $('tokenInput').focus();
+    }
+
+    async function checkSetupMode() {
+      if (!API) { setLoginMode(false); return; }
+      try {
+        const r = await fetch(API + '/api/v1/setup/status', { cache: 'no-store' });
+        const d = await r.json();
+        if (d && d.configured === false) { setLoginMode(true); return; }
+      } catch (_) {}
+      setLoginMode(false);
+    }
+
     function showLogin(msg) {
       $('loginView').hidden = false;
       $('appView').hidden = true;
       $('headActions').hidden = true;
+      $('setupResult').hidden = true;
       if (msg) { $('loginError').textContent = msg; $('loginError').hidden = false; }
+      const ai = $('apiBaseInput'); if (ai) ai.value = API;
       $('tokenInput').focus();
+      checkSetupMode();
     }
 
     function logout(msg) {
@@ -484,6 +556,15 @@
     }
 
     async function login() {
+      const apiVal = ($('apiBaseInput') && $('apiBaseInput').value || '').trim().replace(/\/+$/, '');
+      if (!apiVal) { $('loginError').textContent = '请先填写 API 地址'; $('loginError').hidden = false; return; }
+      API = apiVal;
+      try { localStorage.setItem('hm_api_base', API); } catch (_) {}
+      try {
+        const sr = await fetch(API + '/api/v1/setup/status', { cache: 'no-store' });
+        const sd = await sr.json();
+        if (sd && sd.configured === false) { setLoginMode(true); return; }
+      } catch (_) {}
       const val = $('tokenInput').value;
       if (!val) { $('loginError').textContent = '请输入访问密码'; $('loginError').hidden = false; return; }
       const btn = $('loginBtn');
@@ -1166,7 +1247,7 @@
 
     function showTab(name) {
       currentTab = name;
-      ['devices', 'history', 'battery', 'messages', 'cards', 'rail', 'posts', 'photos'].forEach(function (n) {
+      ['devices', 'history', 'battery', 'messages', 'cards', 'rail', 'posts', 'photos', 'site'].forEach(function (n) {
         const panel = $('panel-' + n);
         if (panel) panel.hidden = n !== name;
       });
@@ -1193,6 +1274,8 @@
         loadPostsAdmin();
       } else if (name === 'photos') {
         loadPhotosAdmin();
+      } else if (name === 'site') {
+        loadSiteSettings();
       } else {
         setTimeout(function () { if (statusMap) statusMap.invalidateSize(); }, 20);
       }
@@ -1241,6 +1324,103 @@
         return;
       }
       $('railNotice').textContent = '已保存，刷新网站即可看到新的信息栏';
+    }
+
+    async function loadSiteSettings() {
+      const notice = $('siteNotice');
+      if (notice) notice.textContent = '加载中…';
+      const res = await adminFetch('/api/v1/admin/site-config');
+      if (!res.ok) { if (notice) notice.textContent = res.status === 401 ? '登录已过期，请重新登录' : '站点设置加载失败'; return; }
+      const d = res.data || {};
+      $('siteName').value = d.name || '';
+      $('siteTagline').value = d.tagline || '';
+      $('siteTaglineEn').value = d.tagline_en || '';
+      $('siteFooter').value = d.footer || '';
+      $('siteFooterEn').value = d.footer_en || '';
+      $('siteDesc').value = d.description || '';
+      $('siteDescEn').value = d.description_en || '';
+      $('siteBeacon').value = d.cf_beacon_token || '';
+      $('siteGiscusRepo').value = d.giscus_repo || '';
+      $('siteGiscusRepoId').value = d.giscus_repo_id || '';
+      $('siteGiscusCategory').value = d.giscus_category || 'General';
+      $('siteApiBase').value = API;
+      if (notice) notice.textContent = '配置前台站点信息、评论和统计；修改后刷新网站生效';
+      $('siteTip').hidden = true;
+    }
+
+    async function saveSiteSettings() {
+      const tip = $('siteTip');
+      function show(msg) { tip.textContent = msg; tip.hidden = false; }
+      const payload = {
+        name: $('siteName').value.trim() || 'My Site',
+        tagline: $('siteTagline').value.trim(),
+        tagline_en: $('siteTaglineEn').value.trim(),
+        footer: $('siteFooter').value.trim(),
+        footer_en: $('siteFooterEn').value.trim(),
+        description: $('siteDesc').value.trim(),
+        description_en: $('siteDescEn').value.trim(),
+        cf_beacon_token: $('siteBeacon').value.trim(),
+        giscus_repo: $('siteGiscusRepo').value.trim(),
+        giscus_repo_id: $('siteGiscusRepoId').value.trim(),
+        giscus_category: $('siteGiscusCategory').value.trim() || 'General'
+      };
+      const btn = $('siteSaveBtn'); btn.disabled = true;
+      const res = await adminFetch('/api/v1/admin/site-config', { method: 'PUT', body: payload });
+      btn.disabled = false;
+      if (!res.ok) { show(res.status === 401 ? '登录已过期，请重新登录' : ((res.data && res.data.detail) ? String(res.data.detail) : '保存失败')); return; }
+      show('已保存，刷新网站后生效');
+    }
+
+    function saveApiAndReload() {
+      const v = ($('siteApiBase') && $('siteApiBase').value || '').trim().replace(/\/+$/, '');
+      if (!v) return alert('请填写 API 地址');
+      API = v;
+      try { localStorage.setItem('hm_api_base', API); } catch (_) {}
+      location.reload();
+    }
+
+    function downloadConfigJs() {
+      const v = ($('siteApiBase') && $('siteApiBase').value || API).trim().replace(/\/+$/, '');
+      const content = '// 站点运行时配置\nwindow.SITE_CONFIG = {\n  API_BASE: ' + JSON.stringify(v) + '\n};\n';
+      const blob = new Blob([content], { type: 'application/javascript' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'config.js';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      const tip = $('siteTip'); if (tip) { tip.textContent = '已下载 config.js，请替换前端 assets/config.js 后部署'; tip.hidden = false; }
+    }
+
+    async function setupInstall() {
+      const apiVal = ($('apiBaseInput') && $('apiBaseInput').value || '').trim().replace(/\/+$/, '');
+      function err(msg) { $('setupError').textContent = msg; $('setupError').hidden = false; }
+      if (!apiVal) return err('请先填写 API 地址');
+      API = apiVal;
+      try { localStorage.setItem('hm_api_base', API); } catch (_) {}
+      const pw = $('setupPassword').value;
+      const pw2 = $('setupPassword2').value;
+      if (pw.length < 6) return err('密码至少 6 位');
+      if (pw !== pw2) return err('两次输入的密码不一致');
+      const btn = $('setupBtn'); btn.disabled = true; btn.textContent = '安装中…';
+      try {
+        const resp = await fetch(API + '/api/v1/setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pw, site_name: $('setupSiteName').value.trim() || 'My Site', site_description: $('setupSiteDesc').value.trim() })
+        });
+        const data = await resp.json().catch(function () { return {}; });
+        if (!resp.ok) throw new Error((data && data.detail) || ('安装失败（' + resp.status + '）'));
+        const result = $('setupResult');
+        result.textContent = '安装完成！\nadmin_token: ' + data.admin_token + '\nviewer_token: ' + data.viewer_token + '\n令牌已写入服务器 .env，请妥善保存。';
+        result.hidden = false;
+        setLoginMode(false);
+        $('tokenInput').value = pw;
+        $('loginSub').textContent = '站点已初始化，请用刚才设置的密码登录。';
+      } catch (e) {
+        err((e && e.message) || '安装失败');
+      } finally {
+        btn.disabled = false; btn.textContent = '开始安装';
+      }
     }
 
     function render() {
@@ -1364,10 +1544,14 @@
     $('postCancelBtn').addEventListener('click', closePostEditor);
     $('postSaveBtn').addEventListener('click', savePost);
     $('railSaveBtn').addEventListener('click', saveRail);
+    $('siteSaveBtn').addEventListener('click', saveSiteSettings);
+    $('saveApiBtn').addEventListener('click', saveApiAndReload);
+    $('downloadConfigBtn').addEventListener('click', downloadConfigJs);
     $('postsRefresh').addEventListener('click', function () { loadPostsAdmin(); });
     $('photosRefresh').addEventListener('click', function () { loadPhotosAdmin(); });
     $('photoUploadBtn').addEventListener('click', uploadPhoto);
     $('loginBtn').onclick = login;
+    $('setupBtn').onclick = setupInstall;
     $('tokenInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
     $('logoutBtn').onclick = () => logout('');
 
