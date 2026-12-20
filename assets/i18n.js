@@ -798,5 +798,47 @@ window.CXM_I18N = {
     "Mostrar el original",
     "Показать оригинал",
     "عرض الأصل"
+  ],
+  "Leave a comment": [
+    "Laisser un commentaire",
+    "Dejar un comentario",
+    "Оставить комментарий",
+    "اترك تعليقًا"
+  ],
+  "Post comment": [
+    "Publier le commentaire",
+    "Publicar comentario",
+    "Отправить комментарий",
+    "نشر التعليق"
+  ],
+  "Comment posted": [
+    "Commentaire publié",
+    "Comentario publicado",
+    "Комментарий отправлен",
+    "تم نشر التعليق"
+  ],
+  "No comments yet. Be the first!": [
+    "Aucun commentaire pour l'instant. Soyez le premier !",
+    "Aún no hay comentarios. ¡Sé el primero!",
+    "Комментариев пока нет. Будьте первым!",
+    "لا توجد تعليقات بعد. كن أول المعلّقين!"
+  ],
+  "Failed to load comments": [
+    "Échec du chargement des commentaires",
+    "No se pudieron cargar los comentarios",
+    "Не удалось загрузить комментарии",
+    "تعذّر تحميل التعليقات"
+  ],
+  "Comments unavailable": [
+    "Commentaires indisponibles",
+    "Comentarios no disponibles",
+    "Комментарии недоступны",
+    "التعليقات غير متاحة"
+  ],
+  "Write a comment": [
+    "Écrire un commentaire",
+    "Escribe un comentario",
+    "Написать комментарий",
+    "اكتب تعليقًا"
   ]
 };

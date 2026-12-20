@@ -312,6 +312,18 @@ def _init_schema(conn: sqlite3.Connection) -> None:
             ts REAL NOT NULL,
             created_at REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS comments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            target_type TEXT NOT NULL,
+            target_id INTEGER NOT NULL,
+            author TEXT NOT NULL DEFAULT '',
+            content TEXT NOT NULL,
+            approved INTEGER NOT NULL DEFAULT 1,
+            reply TEXT,
+            replied_at REAL,
+            ip_hash TEXT,
+            created_at REAL NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS used_challenges (
             token TEXT PRIMARY KEY,
             used_at REAL NOT NULL
@@ -331,6 +343,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_heartbeats_device_ts ON heartbeats(device_id, ts DESC);
         CREATE INDEX IF NOT EXISTS idx_screenshots_device_ts ON screenshots(device_id, ts DESC);
         CREATE INDEX IF NOT EXISTS idx_likes_ip_day ON likes(ip_hash, day);
+        CREATE INDEX IF NOT EXISTS idx_comments_target ON comments(target_type, target_id, created_at);
         CREATE INDEX IF NOT EXISTS idx_app_notif_created ON app_notifications(created_at DESC);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_app_notif_dedup ON app_notifications(dedup_key) WHERE dedup_key IS NOT NULL AND dedup_key != '';
         """
@@ -1016,6 +1029,25 @@ class MessageReplyIn(BaseModel):
 
 class MessageApproveIn(BaseModel):
     approved: bool = True
+
+
+class CommentIn(BaseModel):
+    target_type: str = Field(default="post", max_length=10)
+    target_id: int | None = None
+    author: str = Field(default="", max_length=30)
+    content: str = Field(min_length=1, max_length=1000)
+    website: str = Field(default="", max_length=100)
+    captcha_token: str = Field(default="", max_length=2000)
+    captcha_nonce: str = Field(default="", max_length=200)
+    turnstile_token: str = Field(default="", max_length=4000)
+
+
+class CommentApproveIn(BaseModel):
+    approved: bool = True
+
+
+class CommentReplyIn(BaseModel):
+    reply: str = Field(default="", max_length=1000)
 
 
 class QuestionUpdateIn(BaseModel):
@@ -2192,6 +2224,125 @@ def public_question_create(payload: QuestionIn, request: Request) -> dict[str, A
         link="/monitor/#messages", ref_type="question", ref_id=qid,
     )
     return {"ok": True, "id": qid, "created_at": ts}
+
+
+def _comment_target_info(target_type: str, target_id: int) -> dict[str, Any] | None:
+    if target_type == "photo":
+        row = q1("SELECT id, title FROM photos WHERE id=?", (target_id,))
+        if row is None:
+            return None
+        return {"type": "photo", "id": int(row["id"]), "title": row["title"] or "照片", "path": f"/photos/{int(row['id'])}"}
+    if target_type == "post":
+        row = q1("SELECT id, title, slug FROM posts WHERE id=? AND published=1", (target_id,))
+        if row is None:
+            return None
+        return {"type": "post", "id": int(row["id"]), "title": row["title"] or "文章", "slug": row["slug"], "path": f"/posts/{row['slug']}"}
+    return None
+
+
+def _comment_dict(row: sqlite3.Row, with_meta: bool = False) -> dict[str, Any]:
+    out = {
+        "id": row["id"],
+        "target_type": row["target_type"],
+        "target_id": row["target_id"],
+        "author": row["author"] or "匿名",
+        "content": row["content"],
+        "approved": bool(row["approved"]),
+        "reply": row["reply"],
+        "replied_at": row["replied_at"],
+        "created_at": row["created_at"],
+    }
+    if with_meta:
+        info = _comment_target_info(row["target_type"], int(row["target_id"])) or {}
+        out["target_title"] = info.get("title") or ("文章已删除" if row["target_type"] == "post" else "照片已删除")
+        out["target_path"] = info.get("path") or ""
+    return out
+
+
+@app.get("/api/v1/public/comments")
+def public_comments(
+    target_type: str = Query(default="post"),
+    target_id: int = Query(..., ge=1),
+    limit: int = Query(default=100, ge=1, le=300),
+) -> dict[str, Any]:
+    if target_type not in ("post", "photo"):
+        raise HTTPException(400, "invalid target type")
+    rows = q(
+        "SELECT * FROM comments WHERE target_type=? AND target_id=? AND approved=1 ORDER BY id ASC LIMIT ?",
+        (target_type, target_id, limit),
+    )
+    return {"comments": [_comment_dict(r) for r in rows], "total": len(rows)}
+
+
+@app.post("/api/v1/public/comments")
+def public_comment_create(payload: CommentIn, request: Request) -> dict[str, Any]:
+    target_type = payload.target_type.strip().lower()
+    content = payload.content.strip()
+    if target_type not in ("post", "photo") or not payload.target_id:
+        raise HTTPException(400, "评论目标无效")
+    if not content:
+        raise HTTPException(400, "评论内容不能为空")
+    if payload.website.strip():
+        return {"ok": True, "id": 0, "created_at": now(), "pending": False}
+    _verify_captcha(payload.captcha_token, payload.captcha_nonce, payload.turnstile_token, request)
+    _check_rate("comment", request, min_interval=5.0)
+    target = _comment_target_info(target_type, int(payload.target_id))
+    if target is None:
+        raise HTTPException(404, "评论目标不存在或文章未公开")
+    ts = now()
+    author = payload.author.strip()[:30] or "匿名"
+    ip_hash = hashlib.sha256(("home-monitor-comment|" + _client_ip(request)).encode("utf-8")).hexdigest()[:32]
+    cid = execute(
+        "INSERT INTO comments(target_type, target_id, author, content, approved, ip_hash, created_at) VALUES(?,?,?,?,1,?,?)",
+        (target_type, int(payload.target_id), author, content, ip_hash, ts),
+    )
+    kind_label = "文章" if target_type == "post" else "照片"
+    _notify_telegram_async(f"新评论 · {kind_label}「{target['title']}」 · {author}\n{content}\n\n管理：https://cxm.qzz.io/monitor/#comments")
+    try:
+        _add_app_notification(
+            "comment", f"新评论 · {kind_label}「{target['title']}」", f"{author}：{content[:400]}",
+            link="/monitor/#comments", ref_type="comment", ref_id=cid,
+        )
+    except Exception:
+        pass
+    row = q1("SELECT * FROM comments WHERE id=?", (cid,))
+    assert row is not None
+    return {"ok": True, "comment": _comment_dict(row)}
+
+
+@app.get("/api/v1/admin/comments", dependencies=[Depends(require_admin)])
+def admin_comments(limit: int = Query(default=200, ge=1, le=500)) -> dict[str, Any]:
+    rows = q("SELECT * FROM comments ORDER BY id DESC LIMIT ?", (limit,))
+    out = [_comment_dict(r, with_meta=True) for r in rows]
+    return {"comments": out, "total": len(out)}
+
+
+@app.put("/api/v1/admin/comments/{comment_id}/approve", dependencies=[Depends(require_admin)])
+def admin_comment_approve(comment_id: int, payload: CommentApproveIn) -> dict[str, Any]:
+    row = q1("SELECT id FROM comments WHERE id=?", (comment_id,))
+    if row is None:
+        raise HTTPException(404, "comment not found")
+    execute("UPDATE comments SET approved=? WHERE id=?", (1 if payload.approved else 0, comment_id))
+    return {"ok": True, "approved": bool(payload.approved)}
+
+
+@app.put("/api/v1/admin/comments/{comment_id}/reply", dependencies=[Depends(require_admin)])
+def admin_comment_reply(comment_id: int, payload: CommentReplyIn) -> dict[str, Any]:
+    row = q1("SELECT id FROM comments WHERE id=?", (comment_id,))
+    if row is None:
+        raise HTTPException(404, "comment not found")
+    reply = payload.reply.strip()
+    execute("UPDATE comments SET reply=?, replied_at=? WHERE id=?", (reply or None, now() if reply else None, comment_id))
+    return {"ok": True, "reply": reply or None}
+
+
+@app.delete("/api/v1/admin/comments/{comment_id}", dependencies=[Depends(require_admin)])
+def admin_comment_delete(comment_id: int) -> dict[str, Any]:
+    with _db_lock:
+        conn = db()
+        cur = conn.execute("DELETE FROM comments WHERE id=?", (comment_id,))
+        conn.commit()
+    return {"ok": True, "deleted": cur.rowcount}
 
 
 @app.get("/api/v1/admin/questions", dependencies=[Depends(require_admin)])
@@ -3722,6 +3873,8 @@ def admin_dashboard() -> dict[str, Any]:
         "albums": int(q1("SELECT COUNT(DISTINCT album) AS c FROM photos WHERE album != ''")["c"]),
         "notifications_unread": _unread_notifications(),
         "geofence_events": int(q1("SELECT COUNT(*) AS c FROM geofence_events")["c"]),
+        "comments_total": int(q1("SELECT COUNT(*) AS c FROM comments")["c"]),
+        "comments_hidden": int(q1("SELECT COUNT(*) AS c FROM comments WHERE approved=0")["c"]),
     }
     out["devices"] = {
         "total": int(q1("SELECT COUNT(*) AS c FROM devices WHERE revoked=0")["c"]),

@@ -1,12 +1,12 @@
 // Service worker: instant cached app shell with short-timeout network freshness,
 // immutable versioned assets (cache-first), and stale-while-revalidate for the rest.
-const CACHE = 'cxm-shell-6652d719c88c';
+const CACHE = 'cxm-shell-db58c964f0a4';
 const NAV_TIMEOUT = 2200;
 const CORE = [
   '/index.html',
-  '/assets/style.css?v=df30379112',
+  '/assets/style.css?v=be628961e7',
   '/assets/config.js?v=898196f443',
-  '/assets/i18n.js?v=210facc14f',
+  '/assets/i18n.js?v=fc250b2b34',
   '/assets/logo.svg',
   '/assets/favicon.svg',
   '/manifest.webmanifest'

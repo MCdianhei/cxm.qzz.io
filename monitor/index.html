@@ -240,6 +240,7 @@
         <button type="button" class="console-tab" data-tab="data">数据看板</button>
         <button type="button" class="console-tab" data-tab="notifications">通知中心<span class="nav-badge" id="notifBadge" hidden>0</span></button>
         <button type="button" class="console-tab" data-tab="messages">留言审核</button>
+        <button type="button" class="console-tab" data-tab="comments">评论审核</button>
         <button type="button" class="console-tab" data-tab="cards">卡片</button>
         <button type="button" class="console-tab" data-tab="rail">信息栏</button>
         <button type="button" class="console-tab" data-tab="posts">文章</button>
@@ -339,6 +340,16 @@
         </div>
         <div id="manageNotice" class="history-meta"></div>
         <div id="manageBody"></div>
+      </div>
+      </div>
+      <div class="tab-panel" id="panel-comments" hidden>
+      <div class="card" id="commentsCard">
+        <div class="history-head">
+          <h3>文章 / 照片评论</h3>
+          <div class="range"><button class="range-btn" id="commentsRefresh" type="button">刷新</button></div>
+        </div>
+        <div id="commentsNotice" class="history-meta"></div>
+        <div id="commentsBody"></div>
       </div>
       </div>
       <div class="tab-panel" id="panel-cards" hidden>
@@ -863,7 +874,7 @@
 
     async function boot() {
       const hash = (location.hash || '').replace('#', '');
-      const allowed = ['devices', 'history', 'battery', 'data', 'notifications', 'messages', 'cards', 'rail', 'posts', 'drafts', 'photos', 'site'];
+      const allowed = ['devices', 'history', 'battery', 'data', 'notifications', 'messages', 'comments', 'cards', 'rail', 'posts', 'drafts', 'photos', 'site'];
       showTab(allowed.indexOf(hash) >= 0 ? hash : 'devices');
       await refresh(true);
       loadManage().catch(() => {});
@@ -1907,6 +1918,63 @@
       await loadDetail(); render();
     }
 
+    async function loadCommentsAdmin() {
+      var notice = $('commentsNotice'), body = $('commentsBody');
+      if (!notice || !body) return;
+      notice.textContent = '加载中…';
+      var res = await adminFetch('/api/v1/admin/comments?limit=200');
+      if (res.status === 401) { notice.textContent = '登录已过期，请重新登录'; body.innerHTML = ''; return; }
+      if (!res.ok) { notice.textContent = '评论加载失败'; body.innerHTML = ''; return; }
+      var list = Array.isArray(res.data && res.data.comments) ? res.data.comments : [];
+      var hidden = list.filter(function (c) { return !c.approved; }).length;
+      notice.textContent = '共 ' + list.length + ' 条评论（已展示 ' + (list.length - hidden) + ' · 已隐藏 ' + hidden + '）；来自文章与照片的自建评论';
+      if (!list.length) { body.innerHTML = '<div class="manage-empty">还没有评论</div>'; return; }
+      body.innerHTML = '<ul class="manage-list">' + list.map(function (c) {
+        var kind = c.target_type === 'post' ? '文章' : '照片';
+        var target = esc(c.target_title || '') + (c.target_path ? ' <a href="' + esc(c.target_path) + '" target="_blank" rel="noopener">查看</a>' : '');
+        return '<li class="manage-item" data-cid="' + c.id + '">' +
+          '<div class="manage-top"><span class="manage-who">' + esc(c.author || '匿名') +
+          '<span class="manage-badge ' + (c.approved ? 'ok' : 'pending') + '">' + (c.approved ? '已展示' : '已隐藏') + '</span>' +
+          '<span class="src-badge">' + kind + '</span></span>' +
+          '<span class="manage-time">' + fmtTs(c.created_at) +
+          ' <button type="button" class="approve-btn comment-approve-btn' + (c.approved ? ' off' : '') + '" data-id="' + c.id + '" data-approved="' + (c.approved ? '1' : '0') + '">' + (c.approved ? '隐藏' : '通过展示') + '</button>' +
+          ' <button type="button" class="del-btn comment-del-btn" data-id="' + c.id + '">删除</button></span></div>' +
+          '<div class="manage-text">' + esc(c.content) + '</div>' +
+          '<div style="font-size:11.5px;color:#8a94a3;margin-top:3px">目标：' + target + '</div>' +
+          (c.reply ? '<div class="manage-reply">回复：' + esc(c.reply) + '</div>' : '') +
+          '<div class="reply-editor"><textarea class="m-textarea" data-creply-for="' + c.id + '" placeholder="回复这条评论…">' + esc(c.reply || '') + '</textarea>' +
+          '<button type="button" class="reply-btn comment-reply-btn" data-id="' + c.id + '">保存回复</button></div></li>';
+      }).join('') + '</ul>';
+      body.querySelectorAll('.comment-approve-btn').forEach(function (btn) {
+        btn.onclick = async function () {
+          btn.disabled = true;
+          var approved = btn.dataset.approved !== '1';
+          var r = await adminFetch('/api/v1/admin/comments/' + btn.dataset.id + '/approve', { method: 'PUT', body: { approved: approved } });
+          if (!r.ok) { notice.textContent = r.status === 401 ? '登录已过期' : '操作失败'; btn.disabled = false; return; }
+          await loadCommentsAdmin();
+        };
+      });
+      body.querySelectorAll('.comment-del-btn').forEach(function (btn) {
+        btn.onclick = async function () {
+          if (!confirm('确定删除这条评论？')) return;
+          btn.disabled = true;
+          var r = await adminFetch('/api/v1/admin/comments/' + btn.dataset.id, { method: 'DELETE' });
+          if (!r.ok) { notice.textContent = r.status === 401 ? '登录已过期' : '删除失败'; btn.disabled = false; return; }
+          await loadCommentsAdmin();
+          loadDashboard().catch(function () {});
+        };
+      });
+      body.querySelectorAll('.comment-reply-btn').forEach(function (btn) {
+        btn.onclick = async function () {
+          var ta = body.querySelector('[data-creply-for="' + btn.dataset.id + '"]');
+          btn.disabled = true;
+          var r = await adminFetch('/api/v1/admin/comments/' + btn.dataset.id + '/reply', { method: 'PUT', body: { reply: ta ? ta.value : '' } });
+          if (!r.ok) { notice.textContent = r.status === 401 ? '登录已过期' : '保存失败'; btn.disabled = false; return; }
+          await loadCommentsAdmin();
+        };
+      });
+    }
+
     // ---------------- 数据看板 ----------------
     function fmtBytes(n) {
       var v = Number(n) || 0;
@@ -2004,6 +2072,7 @@
         ['照片 / 相册', (c.photos_total || 0) + ' / ' + (c.albums || 0)],
         ['留言 待审核 / 总计', (c.messages_pending || 0) + ' / ' + (c.messages_total || 0)],
         ['提问 总数 / 公开', (c.questions_total || 0) + ' / ' + (c.questions_public || 0)],
+        ['文章/照片评论 隐藏 / 总计', (c.comments_hidden || 0) + ' / ' + (c.comments_total || 0)],
         ['未读通知', c.notifications_unread || 0],
         ['地点事件', c.geofence_events || 0]
       ].map(function (r) { return '<li><span>' + esc(r[0]) + '</span><strong>' + esc(String(r[1])) + '</strong></li>'; }).join('');
@@ -2155,7 +2224,7 @@
 
     function showTab(name) {
       currentTab = name;
-      ['devices', 'history', 'battery', 'data', 'notifications', 'messages', 'cards', 'rail', 'posts', 'drafts', 'photos', 'site'].forEach(function (n) {
+      ['devices', 'history', 'battery', 'data', 'notifications', 'messages', 'comments', 'cards', 'rail', 'posts', 'drafts', 'photos', 'site'].forEach(function (n) {
         const panel = $('panel-' + n);
         if (panel) panel.hidden = n !== name;
       });
@@ -2179,6 +2248,8 @@
         loadNotifications().catch(() => {});
       } else if (name === 'messages') {
         loadManage();
+      } else if (name === 'comments') {
+        loadCommentsAdmin();
       } else if (name === 'cards') {
         loadCards();
       } else if (name === 'rail') {
@@ -2544,6 +2615,7 @@
       if (btn) showTab(btn.dataset.tab);
     });
     $('manageRefresh').addEventListener('click', function () { loadManage(); });
+    $('commentsRefresh').addEventListener('click', loadCommentsAdmin);
     $('notifRefresh').addEventListener('click', function () { loadNotifications(); });
     $('notifReadAll').addEventListener('click', markAllNotificationsRead);
     $('draftsRefresh').addEventListener('click', function () { loadDrafts(); });

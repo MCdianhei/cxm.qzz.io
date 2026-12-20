@@ -38,7 +38,7 @@
   <link rel="alternate" hreflang="x-default" id="altDefault" href="https://cxm.qzz.io/">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preload" as="image" href="/assets/logo.svg">
-  <link rel="stylesheet" href="/assets/style.css?v=df30379112">
+  <link rel="stylesheet" href="/assets/style.css?v=be628961e7">
 </head>
 <body>
   <header class="topbar">
@@ -110,7 +110,10 @@
         <div class="article-top-right"><button type="button" class="article-copy" id="articleCopy">复制链接</button><span class="article-tag" id="articleTag">文章</span></div>
       </div>
       <article class="article-body" id="articleBody"></article>
-      <div class="comments" id="giscusMount"></div>
+      <div class="comments">
+        <div class="comments-title" id="articleCommentsTitle">评论</div>
+        <div id="giscusMount"></div>
+      </div>
     </div>
   </div>
 
@@ -128,7 +131,7 @@
   </div>
 
   <script src="/assets/config.js?v=898196f443"></script>
-  <script src="/assets/i18n.js?v=210facc14f"></script>
+  <script src="/assets/i18n.js?v=fc250b2b34"></script>
   <script type="application/ld+json" id="jsonLd">{}</script>
   <script>
   (function () {
@@ -473,8 +476,7 @@
         '<div class="captcha-box" id="messageCaptcha"></div>' +
         '<p id="messageTip" class="form-msg" hidden></p>' +
         '<div class="honeypot"><label>' + T('网站', 'Website') + '<input type="text" id="messageWebsite" tabindex="-1" autocomplete="off"></label></div>' +
-        '<ul id="messageList" class="msg-list"><li class="msg-empty">' + T('加载中…', 'Loading…') + '</li></ul>' +
-        '<div class="comments guestbook-comments"><h3>' + T('GitHub 评论区', 'GitHub comments') + '</h3><div id="guestbookGiscus"></div></div>'
+        '<ul id="messageList" class="msg-list"><li class="msg-empty">' + T('加载中…', 'Loading…') + '</li></ul>'
       );
     }
 
@@ -1092,7 +1094,6 @@
         });
       }
       loadMessages();
-      loadComments('guestbook', 'guestbookGiscus');
     }
 
     function loadQa() {
@@ -1304,7 +1305,7 @@
         var p = d.post;
         if (!p) throw new Error('empty');
         fillArticleBody(body, p, false, false);
-        loadComments('post-' + slug, 'giscusMount');
+        loadComments('post-' + p.id, 'giscusMount');
         afterArticleOpened(p, slug, opts);
       } catch (e) {
         body.innerHTML = '<div class="msg-empty">' + T('文章加载失败', 'Failed to load post') + '</div>';
@@ -1327,43 +1328,94 @@
       }
     }
 
+    function _commentEscSimple(s) { return esc(s); }
+    function loadCommentList(targetType, targetId, mountId) {
+      var listEl = $(mountId + 'List');
+      if (!listEl) return;
+      fetch(API_BASE + '/api/v1/public/comments?target_type=' + encodeURIComponent(targetType) + '&target_id=' + encodeURIComponent(targetId), { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
+        .then(function (d) {
+          var cs = Array.isArray(d.comments) ? d.comments : [];
+          if (!cs.length) {
+            listEl.innerHTML = '<div class="comment-note">' + T('还没有评论，来写第一条吧', 'No comments yet. Be the first!') + '</div>';
+            return;
+          }
+          listEl.innerHTML = cs.map(function (c) {
+            var name = (c.author || T('匿名', 'Anonymous'));
+            var initial = String(name).trim().slice(0, 1) || '?';
+            return '<div class="comment-item" data-cid="' + c.id + '">' +
+              '<div class="comment-head"><span class="comment-avatar" aria-hidden="true">' + esc(initial) + '</span>' +
+              '<span class="comment-author">' + esc(name) + '</span>' +
+              '<span class="comment-time">' + fmtTime(c.created_at) + '</span></div>' +
+              '<div class="comment-content">' + textLines(c.content) + '</div>' +
+              (c.reply ? '<div class="comment-reply"><span>' + T('站主回复：', 'Owner reply: ') + '</span>' + textLines(c.reply) + '</div>' : '') +
+              '</div>';
+          }).join('');
+        })
+        .catch(function () { listEl.innerHTML = '<div class="comment-note">' + T('评论加载失败', 'Failed to load comments') + '</div>'; });
+    }
+
     function loadComments(term, mountId) {
       var mount = $(mountId || 'giscusMount');
       if (!mount) return;
-      if (mount.dataset.term === term && mount.querySelector('iframe')) return;
+      if (mount.dataset.loaded === '1' && mount.dataset.term === term) return;
+      var pm = /^post-(\d+)$/.exec(term || '');
+      var fm = /^photo-(\d+)$/.exec(term || '');
+      var targetType = pm ? 'post' : (fm ? 'photo' : '');
+      var targetId = pm ? pm[1] : (fm ? fm[1] : '');
+      if (!targetType) {
+        mount.innerHTML = '<div class="comment-note">' + T('评论暂不可用', 'Comments unavailable') + '</div>';
+        return;
+      }
       mount.dataset.term = term;
-      mount.innerHTML = '<div class="giscus-note">' + T('评论加载中…', 'Loading comments…') + '</div>';
-      fetch(API_BASE + '/api/v1/public/comments-config', { cache: 'no-store' })
-        .then(function (r) { return r.json(); })
-        .then(function (cfg) {
-          if (!cfg || !cfg.ready || !cfg.category_id) {
-            mount.innerHTML = '<div class="giscus-note">' + T('评论尚未启用：需要在 GitHub 仓库「MCdianhei/cxm.qzz.io」开启 Discussions 并安装 giscus App（github.com/apps/giscus）后刷新本页。', 'Comments are not enabled yet: enable Discussions in the GitHub repo MCdianhei/cxm.qzz.io and install the giscus app (github.com/apps/giscus), then refresh this page.') + '</div>';
-            return;
-          }
-          mount.innerHTML = '';
-          var s = document.createElement('script');
-          s.src = 'https://giscus.app/client.js';
-          s.async = true;
-          s.crossOrigin = 'anonymous';
-          var attrs = {
-            'data-repo': cfg.repo,
-            'data-repo-id': cfg.repo_id,
-            'data-category': cfg.category || 'General',
-            'data-category-id': cfg.category_id,
-            'data-mapping': 'specific',
-            'data-term': term,
-            'data-strict': '0',
-            'data-reactions-enabled': '1',
-            'data-emit-metadata': '0',
-            'data-input-position': 'bottom',
-            'data-theme': giscusTheme(),
-            'data-lang': ({ zh: 'zh-CN', en: 'en', fr: 'fr', es: 'es', ru: 'ru', ar: 'ar' })[LANG] || 'zh-CN',
-            'data-loading': 'eager'
-          };
-          Object.keys(attrs).forEach(function (k) { s.setAttribute(k, attrs[k]); });
-          mount.appendChild(s);
-        })
-        .catch(function () { mount.innerHTML = '<div class="giscus-note">' + T('评论配置加载失败', 'Failed to load comment settings') + '</div>'; });
+      mount.dataset.loaded = '1';
+      var k = mountId;
+      mount.innerHTML =
+        '<div class="comment-list" id="' + k + 'List"><div class="comment-note">' + T('加载中…', 'Loading…') + '</div></div>' +
+        '<div class="comment-form">' +
+          '<div class="comment-form-title">' + T('留下评论', 'Leave a comment') + '</div>' +
+          '<input id="' + k + 'Author" class="field comment-input" maxlength="30" autocomplete="nickname" placeholder="' + T('昵称（可选，默认匿名）', 'Name (optional, defaults to Anonymous)') + '">' +
+          '<textarea id="' + k + 'Input" class="field comment-text" maxlength="500" placeholder="' + T('写点什么…', 'Write something…') + '"></textarea>' +
+          '<div class="form-foot"><span class="form-hint" id="' + k + 'Count">0/500</span>' +
+          '<button type="button" class="send-btn" id="' + k + 'Submit">' + T('发表评论', 'Post comment') + '</button></div>' +
+          '<div class="captcha-box" id="' + k + 'Captcha"></div>' +
+          '<p class="form-msg" id="' + k + 'Tip" hidden></p>' +
+          '<div class="honeypot"><label>' + T('网站', 'Website') + '<input type="text" id="' + k + 'Website" tabindex="-1" autocomplete="off"></label></div>' +
+        '</div>';
+      loadCommentList(targetType, targetId, k);
+      initCaptchaForm(k + 'Captcha', k);
+      var input = $(k + 'Input');
+      var count = $(k + 'Count');
+      function updCount() { if (count && input) count.textContent = input.value.length + '/500'; }
+      if (input) input.addEventListener('input', updCount);
+      updCount();
+      var btn = $(k + 'Submit');
+      if (btn) btn.addEventListener('click', function () {
+        var authorEl = $(k + 'Author');
+        var content = input ? input.value.trim() : '';
+        if (!content) { showTip(k + 'Tip', T('写点什么再发表吧', 'Write something first'), 'warn'); return; }
+        btn.disabled = true;
+        var label = btn.textContent;
+        btn.textContent = T('发送中…', 'Sending…');
+        getCaptchaPayload(k).then(function (cap) {
+          return postJson(API_BASE + '/api/v1/public/comments', Object.assign({
+            target_type: targetType,
+            target_id: parseInt(targetId, 10),
+            author: authorEl ? authorEl.value.trim() : '',
+            content: content,
+            website: $(k + 'Website') ? $(k + 'Website').value : ''
+          }, cap));
+        }).then(function () {
+          if (input) { input.value = ''; updCount(); }
+          turnstileTokens[k] = '';
+          showTip(k + 'Tip', T('评论已发表', 'Comment posted'), 'ok');
+          loadCommentList(targetType, targetId, k);
+        }).catch(function (e) {
+          showTip(k + 'Tip', e.message || T('发布失败', 'Failed to post'), 'warn');
+        }).finally(function () {
+          btn.disabled = false; btn.textContent = label;
+        });
+      });
     }
 
     function bindCardExtras(cardEl, card) {
@@ -1498,7 +1550,7 @@
         if (!post) throw new Error('empty');
         if (railMode !== 'article') return;
         fillArticleBody($('railArticleBody'), post, false, true);
-        loadComments('post-' + slug, 'railGiscusMount');
+        loadComments('post-' + post.id, 'railGiscusMount');
         afterArticleOpened(post, slug, opts);
       } catch (_) {
         var body = $('railArticleBody'); if (body) body.innerHTML = '<div class="rail-empty">' + T('文章加载失败', 'Failed to load post') + '</div>';
@@ -2328,6 +2380,7 @@
       var sm = $('sideMenuBtn'); if (sm) sm.setAttribute('aria-label', T('打开导航菜单', 'Open navigation menu'));
       var rr = $('rightRail'); if (rr) rr.setAttribute('aria-label', T('站点信息', 'Site info'));
       var pc = $('photoCommentsTitle'); if (pc) pc.textContent = T('评论', 'Comments');
+      var acm = $('articleCommentsTitle'); if (acm) acm.textContent = T('评论', 'Comments');
       var lb = $('langBtn'); if (lb) lb.setAttribute('aria-label', T('切换语言', 'Language'));
       var brand = document.querySelector('.brand'); if (brand) brand.setAttribute('href', localizedPath('/', LANG));
     }
