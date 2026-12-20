@@ -20,7 +20,7 @@
   <link rel="alternate" hreflang="zh-CN" href="https://cxm.qzz.io/">
   <link rel="alternate" hreflang="en" href="https://cxm.qzz.io/en/">
   <link rel="stylesheet" href="/assets/vendor/leaflet.css">
-  <link rel="stylesheet" href="/assets/style.css?v=20261221">
+  <link rel="stylesheet" href="/assets/style.css?v=20261222">
 </head>
 <body>
   <header class="topbar">
@@ -48,6 +48,16 @@
   </div>
 
   <nav class="bottom-nav" id="bottomNav" aria-label="页面导航"></nav>
+  <div class="nav-sheet" id="navSheet" hidden>
+    <div class="nav-sheet-backdrop" id="navSheetBackdrop"></div>
+    <div class="nav-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="navSheetTitle">
+      <div class="nav-sheet-head">
+        <span id="navSheetTitle">全部栏目</span>
+        <button type="button" class="nav-sheet-close" id="navSheetClose" aria-label="关闭">×</button>
+      </div>
+      <div class="nav-sheet-grid" id="navSheetGrid"></div>
+    </div>
+  </div>
 
   <footer class="site-foot">
     <span class="foot-brand"><img class="foot-logo" src="/assets/logo.svg" alt="" aria-hidden="true"><span id="footText">&copy; 2026 MCdianhei</span></span>
@@ -126,6 +136,9 @@
     var modal = document.getElementById('modal');
     var modalImg = document.getElementById('modalImg');
     var modalTitle = document.getElementById('modalTitle');
+    var navSheet = document.getElementById('navSheet');
+    var navSheetGrid = document.getElementById('navSheetGrid');
+    var PRIMARY_NAV_LIMIT = 5; // >5 cards: first 4 entries + "更多" sheet entry
 
     var CARDS = [];
     var current = 0;
@@ -144,7 +157,8 @@
       qa: svgIcon('<path d="M12 6.2C10 4.8 7.4 4.2 4 4.2v14.2c3.4 0 6 .6 8 2 2-1.4 4.6-2 8-2V4.2c-3.4 0-6 .6-8 2z"/><path d="M12 6.2v14.2"/>'),
       text: svgIcon('<path d="M14 3H6.5A2.5 2.5 0 0 0 4 5.5v13A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>'),
       posts: svgIcon('<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M14.5 7.5l2 2"/>'),
-      gallery: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 15l-4.5-4.5L7 20"/>')
+      gallery: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 15l-4.5-4.5L7 20"/>'),
+      more: svgIcon('<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>')
     };
     var TYPE_NAMES = { intro: T('介绍','Intro'), status: T('此刻','Now'), profile: T('个人资料','Profile'), ask: T('匿名提问','Ask'), guestbook: T('留言板','Guestbook'), qa: T('公开问答','Q&A'), text: T('纯文本','Text') };
 
@@ -249,8 +263,14 @@
     $('articleOverlay').addEventListener('click', function (e) { if (e.target === $('articleOverlay')) closeArticle(); });
     $('modalClose').addEventListener('click', closeModal);
     $('modalBackdrop').addEventListener('click', closeModal);
+    var nsBackdrop = $('navSheetBackdrop');
+    if (nsBackdrop) nsBackdrop.addEventListener('click', closeNavSheet);
+    var nsClose = $('navSheetClose');
+    if (nsClose) nsClose.addEventListener('click', closeNavSheet);
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !modal.hidden) closeModal();
+      if (e.key !== 'Escape') return;
+      if (!modal.hidden) { closeModal(); return; }
+      if (navSheet && !navSheet.hidden) closeNavSheet();
     });
 
     // ---------------- card templates ----------------
@@ -1222,29 +1242,81 @@
       }
     }
 
-    // ---------------- navigation ----------------    // ---------------- navigation ----------------
+    // ---------------- navigation ----------------
+    function navUsesMore() { return CARDS.length > PRIMARY_NAV_LIMIT; }
+    function navPrimaryCount() { return navUsesMore() ? 4 : CARDS.length; }
+    function navItemHtml(c, i, cls) {
+      return '<button type="button" class="' + cls + (i === 0 ? ' active' : '') + '" data-index="' + i + '">' +
+        '<span class="nav-ico">' + (ICONS[c.type] || ICONS.text) + '</span><span class="nav-label">' + esc(c.title) + '</span></button>';
+    }
+    function openNavSheet() {
+      if (!navSheet) return;
+      navSheet.hidden = false;
+      document.body.style.overflow = 'hidden';
+      var moreBtn = document.getElementById('bottomMoreBtn');
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', 'true');
+      var active = navSheetGrid.querySelector('.nav-sheet-item.active');
+      if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+    }
+    function closeNavSheet() {
+      if (!navSheet || navSheet.hidden) return;
+      navSheet.hidden = true;
+      if ((!$('articleOverlay') || $('articleOverlay').hidden) && (!$('photoOverlay') || $('photoOverlay').hidden)) {
+        document.body.style.overflow = '';
+      }
+      var moreBtn = document.getElementById('bottomMoreBtn');
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', 'false');
+    }
     function renderNav() {
       sidebar.innerHTML = '<div class="side-heading">NAVIGATION</div>' + CARDS.map(function (c, i) {
-        return '<button type="button" class="side-item' + (i === 0 ? ' active' : '') + '" data-index="' + i + '">' +
-          '<span class="nav-ico">' + (ICONS[c.type] || ICONS.text) + '</span><span class="nav-label">' + esc(c.title) + '</span></button>';
+        return navItemHtml(c, i, 'side-item');
       }).join('');
-      bottomNav.innerHTML = CARDS.map(function (c, i) {
-        return '<button type="button" class="bottom-item' + (i === 0 ? ' active' : '') + '" data-index="' + i + '">' +
-          '<span class="nav-ico">' + (ICONS[c.type] || ICONS.text) + '</span><span class="nav-label">' + esc(c.title) + '</span></button>';
-      }).join('');
-      function bind(container) {
-        container.querySelectorAll('button[data-index]').forEach(function (btn) {
+      var primary = navPrimaryCount();
+      var moreOn = navUsesMore();
+      bottomNav.innerHTML = CARDS.slice(0, primary).map(function (c, i) {
+        return navItemHtml(c, i, 'bottom-item');
+      }).join('') + (moreOn
+        ? '<button type="button" class="bottom-item more-item" id="bottomMoreBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="navSheet">' +
+          '<span class="nav-ico">' + ICONS.more + '</span><span class="nav-label">' + T('更多', 'More') + '</span></button>'
+        : '');
+      if (navSheetGrid) {
+        navSheetGrid.innerHTML = CARDS.map(function (c, i) {
+          return navItemHtml(c, i, 'nav-sheet-item');
+        }).join('');
+        navSheetGrid.querySelectorAll('button[data-index]').forEach(function (btn) {
           btn.addEventListener('click', function () {
-            showCard(parseInt(btn.getAttribute('data-index'), 10));
+            var idx = parseInt(btn.getAttribute('data-index'), 10);
+            closeNavSheet();
+            showCard(idx);
           });
         });
       }
-      bind(sidebar); bind(bottomNav);
+      sidebar.querySelectorAll('button[data-index]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          showCard(parseInt(btn.getAttribute('data-index'), 10));
+        });
+      });
+      bottomNav.querySelectorAll('button[data-index]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          showCard(parseInt(btn.getAttribute('data-index'), 10));
+        });
+      });
+      var moreBtn = document.getElementById('bottomMoreBtn');
+      if (moreBtn) moreBtn.addEventListener('click', openNavSheet);
+      updateNav();
     }
 
     function updateNav() {
-      document.querySelectorAll('.side-item, .bottom-item').forEach(function (btn) {
+      var primary = navPrimaryCount();
+      document.querySelectorAll('.side-item, .bottom-item[data-index]').forEach(function (btn) {
         btn.classList.toggle('active', parseInt(btn.getAttribute('data-index'), 10) === current);
+      });
+      var moreBtn = document.getElementById('bottomMoreBtn');
+      if (moreBtn) moreBtn.classList.toggle('active', navUsesMore() && current >= primary);
+      document.querySelectorAll('.nav-sheet-item').forEach(function (btn) {
+        var active = parseInt(btn.getAttribute('data-index'), 10) === current;
+        btn.classList.toggle('active', active);
+        if (active) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
       });
     }
 
@@ -1287,6 +1359,8 @@
       if (!CARDS.length) {
         viewport.innerHTML = '<div class="card active"><p class="eyebrow">EMPTY</p><h2>' + T('还没有卡片', 'No cards yet') + '</h2><p>' + T('登录控制台添加一张卡片吧。', 'Log in to the console to add a card.') + '</p></div>';
         sidebar.innerHTML = ''; bottomNav.innerHTML = '';
+        closeNavSheet();
+        if (navSheetGrid) navSheetGrid.innerHTML = '';
         return;
       }
       viewport.innerHTML = CARDS.map(function (c, i) {
@@ -1321,6 +1395,7 @@
 
     window.addEventListener('resize', function () {
       if (isDesktopLayout()) {
+        closeNavSheet();
         if (!$('articleOverlay').hidden) closeArticle();
         if (!$('photoOverlay').hidden) closePhotoMobile();
       } else if (railMode !== 'info') {
@@ -1381,6 +1456,8 @@
       var bn = $('bottomNav'); if (bn) bn.setAttribute('aria-label', T('页面导航', 'Page navigation'));
       var rr = $('rightRail'); if (rr) rr.setAttribute('aria-label', T('站点信息', 'Site info'));
       var pc = $('photoCommentsTitle'); if (pc) pc.textContent = T('评论', 'Comments');
+      var nst = $('navSheetTitle'); if (nst) nst.textContent = T('全部栏目', 'All sections');
+      var nsc = $('navSheetClose'); if (nsc) nsc.setAttribute('aria-label', T('关闭', 'Close'));
     }
 
     applyStaticI18n();
