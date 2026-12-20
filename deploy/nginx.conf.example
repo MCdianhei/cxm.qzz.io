@@ -1,0 +1,27 @@
+# 把 example.com 换成你的域名；前端文件放在 /var/www/cxm-site
+server {
+    listen 80;
+    listen [::]:80;
+    server_name example.com;
+
+    root /var/www/cxm-site;
+    index index.html;
+
+    location ^~ /backend/ { deny all; }
+    location ^~ /monitor/ {
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        try_files $uri $uri/ =404;
+    }
+    location ~ /\.(?!well-known) { deny all; }
+    location ~* \.(?:db|sqlite3?|env|bak|old|orig|swp|log|sql|zip|tar|tgz|gz)$ { deny all; }
+
+    # 前端在 /assets/config.js 中填写后端 API 地址；
+    # 如果后端和前端同域，可以在这里反代 /api/ 到 127.0.0.1:8000，并把 API_BASE 留空或设为同域。
+    # location /api/ {
+    #     proxy_pass http://127.0.0.1:8000;
+    #     proxy_set_header Host $host;
+    #     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    # }
+
+    location / { try_files $uri $uri/ =404; }
+}
